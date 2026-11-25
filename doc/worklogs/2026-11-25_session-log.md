@@ -20,3 +20,17 @@
     - Implemented `src/eagle6_freerouting/__init__.py`, `sexpr.py` (iterative Specctra S-expression tokenizer/parser/formatter), `models.py` (mm-normalized EAGLE v6 board dataclasses), `geometry.py` (rotation/mirror transforms, arc discretization, outline chaining, DRU restring math, `layerSetup` parsing), and `brd_parser.py` (XXE-safe `lxml` parser + legacy binary format guard + `.dru` override support).
     - Added 24 unit tests across `tests/test_sexpr.py`, `tests/test_geometry.py`, and `tests/test_brd_parser.py` (including a read-only parse check on `~/hdw/Anz-front-panel/Anz-front-panel.brd`).
     - Verified `pytest -v` (24 passed in 0.30s) and `ruff check src tests` (0 issues).
+
+## 2026-11-25 01:52–01:59 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Committed Milestone 1.1 (`ce38250`) following `/git` commit-cadence rules.
+  - Completed **Milestone 1.2**:
+    - Extended `sexpr.py` with `RawToken` for Specctra `"<comp>"-"<pin>"` pin references and `(string_quote ")`.
+    - Implemented `src/eagle6_freerouting/dsn_exporter.py` (`DsnExporter`, `DsnExportOptions`, `DsnExportResult`) emitting `(resolution mm 100000)` / `(unit mm)`, `layerSetup` stackup, chained Layer 20 boundary + cutouts, `tRestrict`/`bRestrict`/`vRestrict` & hole keepouts, DRU clearances, `place_control (flip_style rotate_first)`, deduplicated THT/SMD/via padstacks, net classes, and `(type protect)` existing wiring.
+    - Added `tests/test_dsn_exporter.py` (4 tests, including AST validation on `Anz-front-panel.brd` and a live `freerouting-cli` smoke route).
+    - Verified `pytest -v` (28 passed in 1.86s) and `ruff check src tests` (0 issues).
+  - **Upstream FreeRouting v2.5.0 Findings Logged:**
+    1. `freerouting-cli` v2.5.0 (GraalVM Native Image) crashes with `UnsupportedFeatureError: SerializationConstructorAccessor class not found for app.freerouting.board.model.items.ObstacleArea` whenever a `.dsn` contains keepouts (`keepout`/`wire_keepout`/`via_keepout`), hanging until timeout. Boards without keepouts route to 100% completion in ~0.11s.
+    2. `freerouting-2.5.0.jar` requires **Java 25** (class file version 69.0); current workstation has OpenJDK 21 (class file version 65.0).

@@ -29,6 +29,13 @@ class QuotedString:
     value: str
 
 
+@dataclass(frozen=True)
+class RawToken:
+    """Wrapper for pre-formatted Specctra tokens emitted verbatim (e.g. ``"R1"-"1"``)."""
+
+    value: str
+
+
 class SExprParseError(ValueError):
     """Raised when a Specctra S-expression stream has invalid syntax."""
 
@@ -40,13 +47,15 @@ def needs_quoting(token: str) -> bool:
     return any(ch in _SPECIAL_CHARS for ch in token)
 
 
-def quote_token(token: str | QuotedString) -> str:
+def quote_token(token: str | QuotedString | RawToken) -> str:
     """Format an atom for Specctra output, quoting when required.
 
     Specctra parsers declare ``(string_quote ")`` and do not universally support
     backslash escapes inside strings; embedded double quotes are replaced with
     single quotes to preserve token boundaries safely.
     """
+    if isinstance(token, RawToken):
+        return token.value
     if isinstance(token, QuotedString):
         safe = token.value.replace('"', "'")
         return f'"{safe}"'
@@ -193,7 +202,7 @@ def format_sexpr(
 
     if _is_flat_list(node) and len(node) <= max_inline_atoms:
         parts = [
-            quote_token(item) if isinstance(item, (str, QuotedString)) else str(item)
+            quote_token(item) if isinstance(item, (str, QuotedString, RawToken)) else str(item)
             for item in node
         ]
         return f"{prefix}({' '.join(parts)})"
@@ -205,7 +214,7 @@ def format_sexpr(
     while idx < len(node) and not isinstance(node[idx], list):
         item = node[idx]
         head_parts.append(
-            quote_token(item) if isinstance(item, (str, QuotedString)) else str(item)
+            quote_token(item) if isinstance(item, (str, QuotedString, RawToken)) else str(item)
         )
         idx += 1
 
@@ -229,7 +238,7 @@ def format_sexpr(
         else:
             tok = (
                 quote_token(child)
-                if isinstance(child, (str, QuotedString))
+                if isinstance(child, (str, QuotedString, RawToken))
                 else str(child)
             )
             lines.append(f"{' ' * child_indent}{tok}")
