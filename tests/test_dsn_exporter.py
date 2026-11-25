@@ -135,6 +135,36 @@ def test_export_dsn_ripup_all_omits_existing_wiring(tmp_path: Path) -> None:
     assert wiring == ["wiring"]
 
 
+def test_export_dsn_round_bga_smd_and_snap_angle(tmp_path: Path) -> None:
+    """Regression test: roundness=100 BGA SMDs export as (circle) and DSN sets 45-deg snap."""
+    bga_xml = SAMPLE_BRD_XML.replace(
+        '<smd name="1" x="-0.95" y="0" dx="1.3" dy="1.5" layer="1"/>',
+        '<smd name="1" x="-0.95" y="0" dx="0.45" dy="0.45" layer="1" roundness="100"/>',
+    ).replace(
+        '<smd name="2" x="0.95" y="0" dx="1.3" dy="1.5" layer="1"/>',
+        '<smd name="2" x="0.95" y="0" dx="1.2" dy="0.6" layer="1" roundness="100"/>',
+    )
+    brd_file = tmp_path / "bga_round.brd"
+    brd_file.write_text(bga_xml, encoding="utf-8")
+    res = export_dsn(parse_board(brd_file))
+
+    ast = parse_sexpr(res.dsn_text)
+    structure = find_child(ast, "structure")
+    assert structure is not None
+    assert find_child(structure, "snap_angle") == ["snap_angle", "fortyfive_degree"]
+
+    lib = find_child(ast, "library")
+    assert lib is not None
+    padstacks = {ps[1]: ps for ps in find_children(lib, "padstack")}
+    assert "SmdCirc_Top_450u" in padstacks
+    circ_shape = find_child(padstacks["SmdCirc_Top_450u"], "shape")
+    assert circ_shape == ["shape", ["circle", "Top", "0.45"]]
+
+    assert "SmdOval_Top_1200x600u" in padstacks
+    oval_shape = find_child(padstacks["SmdOval_Top_1200x600u"], "shape")
+    assert oval_shape == ["shape", ["path", "Top", "0.6", "-0.3", "0", "0.3", "0"]]
+
+
 def test_export_dsn_auto_detects_inner_power_planes(tmp_path: Path) -> None:
     """Dedicated single-net inner copper pours must export as (type power) + (plane)."""
     brd_4l = (

@@ -134,3 +134,11 @@
     - Implemented `src/eagle6_freerouting/mcp_server.py` (lazy-imports `mcp.server.mcpserver.MCPServer`, keeping core CLI/library 100% free of MCP dependencies; exposes `suggest_board_dru`, `export_board_dsn`, `route_board`, and `convert_ses_to_scr`).
     - Added `tests/test_mcp_server.py` verifying all 4 tool handlers standalone without requiring `mcp` (**60 passed**, 0 ruff issues).
     - Wrote `doc/features/02_phase2-planes-dru-profiles-ulp-mcp.md`, updated `README.md`, `doc/specification.md`, and `STATE.md`, committed Milestone 2.4, and tagged `v0.2.0-phase2`.
+
+## 2026-11-25 14:19–14:22 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Investigated 90° BGA ball exits on `Anz-memonly-adp-6MB`: discovered `TFBGA48-0.75-9X11MM` pads have `roundness=100` (circular balls), which `dsn_exporter.py` previously exported as square `(rect ...)` pads—reducing BGA diagonal clearance from `0.611 mm` to `0.424 mm` and blocking 45° dogbone exits.
+  - Fixed `dsn_exporter.py` to export `roundness == 100` square SMDs as `(circle <layer> <diam>)` and obround SMDs as `(path ...)`, and to always emit `(snap_angle fortyfive_degree)` inside `(structure ...)`.
+  - Added regression test `test_export_dsn_round_bga_smd_and_snap_angle` in `tests/test_dsn_exporter.py` (**61 passed**, 0 ruff issues), updated `doc/specification.md`, and committed the fix.

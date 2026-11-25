@@ -67,7 +67,8 @@ ulp/
 - **Padstacks:**
   - Deduplicated across all referenced packages.
   - THT `<pad>` shapes (`round`, `square`, `octagon`, `long`, `offset`) compute outer copper diameters via EAGLE's DRU restring formula (`drill + 2 * clamp(drill * rv, rlMin, rlMax)`), preserving larger explicit pad diameters.
-  - SMD `<smd>` pads emit `(rect <layer> ...)` with local `(rotate <angle>)` on pins when rotated.
+  - SMD `<smd>` pads emit `(circle <layer> <diam>)` when `roundness == 100` and `dx == dy` (preserving full diagonal BGA ball clearance), `(path <layer> ...)` for obround `roundness == 100` pads, and `(rect <layer> ...)` otherwise, with local `(rotate <angle>)` on pins when rotated.
+  - `(structure ...)` always emits `(snap_angle fortyfive_degree)` to favor 45° routing and diagonal BGA exits.
   - Via padstacks encode `Via_<diam_um>u_D<drill_um>u_<start>_<end>` so standalone `.ses` parsing can recover drill size and layer extent even without `.dsn` metadata.
 - **Network & Wiring:**
   - Pin references use Specctra `"<elem>"-"<pad>"` syntax (`RawToken`).

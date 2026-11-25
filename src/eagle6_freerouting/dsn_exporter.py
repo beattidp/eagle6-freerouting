@@ -363,22 +363,42 @@ class DsnExporter:
         return name
 
     def _register_smd_padstack(self, smd: Smd) -> str:
-        """Register (or reuse) an SMD rectangular padstack on its native copper layer."""
+        """Register (or reuse) an SMD padstack on its native copper layer.
+
+        Preserves circular BGA ball pads (``roundness == 100`` and ``dx == dy``)
+        as Specctra ``(circle ...)`` shapes and obround ``roundness == 100`` pads
+        as ``(path ...)`` stadium shapes so diagonal clearance between adjacent
+        BGA balls is not artificially reduced by square corners.
+        """
         lyr_num = smd.layer if smd.layer in self.layer_num_to_name else self.active_layers[0]
         lyr_name = self.layer_num_to_name[lyr_num]
-        key = ("smd", lyr_name, round(smd.dx_mm, 4), round(smd.dy_mm, 4))
+        is_round = smd.roundness >= 100
+        key = ("smd", lyr_name, round(smd.dx_mm, 4), round(smd.dy_mm, 4), is_round)
         if key in self._padstacks:
             return self._padstacks[key][0]
 
-        name = f"Smd_{lyr_name}_{int(round(smd.dx_mm * 1000))}x{int(round(smd.dy_mm * 1000))}u"
-        hx = smd.dx_mm * 0.5
-        hy = smd.dy_mm * 0.5
-        node: list[object] = [
-            "padstack",
-            name,
-            ["shape", ["rect", lyr_name, _fmt(-hx), _fmt(-hy), _fmt(hx), _fmt(hy)]],
-            ["attach", "off"],
-        ]
+        if is_round and abs(smd.dx_mm - smd.dy_mm) < 1e-4:
+            name = f"SmdCirc_{lyr_name}_{int(round(smd.dx_mm * 1000))}u"
+            shape_node: list[object] = ["shape", ["circle", lyr_name, _fmt(smd.dx_mm)]]
+        elif is_round:
+            name = (
+                f"SmdOval_{lyr_name}_"
+                f"{int(round(smd.dx_mm * 1000))}x{int(round(smd.dy_mm * 1000))}u"
+            )
+            w = min(smd.dx_mm, smd.dy_mm)
+            span = (max(smd.dx_mm, smd.dy_mm) - w) * 0.5
+            if smd.dx_mm >= smd.dy_mm:
+                path_shape = ["path", lyr_name, _fmt(w), _fmt(-span), "0", _fmt(span), "0"]
+            else:
+                path_shape = ["path", lyr_name, _fmt(w), "0", _fmt(-span), "0", _fmt(span)]
+            shape_node = ["shape", path_shape]
+        else:
+            name = f"Smd_{lyr_name}_{int(round(smd.dx_mm * 1000))}x{int(round(smd.dy_mm * 1000))}u"
+            hx = smd.dx_mm * 0.5
+            hy = smd.dy_mm * 0.5
+            shape_node = ["shape", ["rect", lyr_name, _fmt(-hx), _fmt(-hy), _fmt(hx), _fmt(hy)]]
+
+        node: list[object] = ["padstack", name, shape_node, ["attach", "off"]]
         self._padstacks[key] = (name, node)
         return name
 
@@ -543,6 +563,7 @@ class DsnExporter:
                 )
 
         children.append(boundary_node)
+        children.append(["snap_angle", "fortyfive_degree"])
         children.extend(self._build_plane_nodes())
         if self.options.include_keepouts:
             children.extend(cutout_keepouts)
