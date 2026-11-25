@@ -58,3 +58,12 @@
     - Set `include_polygons=True` as default (with `--no-polygons` opt-out) so copper-pour boards do not generate spurious pour-pin airwires.
     - Added regression tests in `tests/test_scr_emitter.py` (43 total tests passing, 0 ruff issues).
     - Wrote `doc/features/01_phase1-router-bridge.md` and `doc/walkthroughs/2026-11-25_phase1-verification.md`, and tagged `v0.1.0-phase1`.
+
+## 2026-11-25 10:15–10:36 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Resumed session and verified `pyenv` virtualenv `eagle6-freerouting` is active via `.python-version`.
+  - Generated tracked `requirements.txt` with relaxed `>=` version constraints (`pip freeze --exclude-editable | sed 's/==/>=/' > requirements.txt`), omitting the editable self-reference.
+  - Created top-level `README.md` (with editable install and `requirements.txt` guidance), `doc/user-guide.md`, and `doc/specification.md` (with no hardcoded user-specific home paths).
+  - Committed documentation, `requirements.txt`, and user's `.gitignore` (`.ruff_cache/`) update.

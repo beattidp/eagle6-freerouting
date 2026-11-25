@@ -1,5 +1,5 @@
 # Project State & Session Handoff
-*Last Updated: 2026-11-25 02:53 MST (-07:00)*
+*Last Updated: 2026-11-25 10:36 MST (-07:00)*
 
 ## 🎯 Current Goal
 - Build **`eagle6-freerouting`**, a standalone Linux tool (and optional MCP/CLI bridge) that routes CadSoft EAGLE v6.6.0 boards using the external **FreeRouting** autorouter via **Specctra DSN (`.dsn`) / Session (`.ses`)** files, emitting reviewable EAGLE `.scr` trace/via scripts.
@@ -19,17 +19,20 @@
   - Verified Stage B (`Anz-memonly-adp.brd`, 4-layer, 137 airwires) via `eagle6-mcp` `validate_edit_script`: `drc_delta` **0 → 0 errors**, **137 → 68 airwires** in 5 passes (239 polylines, 54 vias across layers 1, 2, 3, 16).
   - Fixed `include_polygons=True` default, `msWidth` neck-down clamping in `scr_emitter.py`, and custom inner-layer name mapping in `ses-to-scr`, with regression tests (43 passed, 0 ruff issues).
   - Documented Phase 1 in `doc/features/01_phase1-router-bridge.md` and `doc/walkthroughs/2026-11-25_phase1-verification.md`.
+- Generated tracked `requirements.txt` (`>=` constraints, excluding editable self-reference) and created `README.md`, `doc/user-guide.md`, and `doc/specification.md` (committed along with `.gitignore` `.ruff_cache/` update).
 - Sibling `eagle6-mcp` v0.2.0 (`v0.2.0-phase2`) is complete, pushed, and registered as an active Antigravity plugin (`customization://eagle6-mcp`).
 
 ## 🚧 In Progress / Blockers
-- Phase 1 complete (`v0.1.0-phase1` tagged locally; awaiting user review before any remote push).
+- Phase 1 complete (`v0.1.0-phase1` tagged locally) with preliminary docs & `requirements.txt` committed; awaiting user review before any remote push.
 
 ## ⏭️ Exact Next Step
-1. Review Phase 1 commit log (`git log --oneline`) and decide whether to push upstream or proceed into **Phase 2** (optional MCP server/tool wrapper, custom `.rules` cost profiles, blind/buried via extents, or full 100%-completion routing profiles).
+1. Review commit log (`git log --oneline`) and decide whether to push upstream or proceed into **Phase 2** (optional MCP server/tool wrapper, custom `.rules` cost profiles, blind/buried via extents, or full 100%-completion routing profiles).
 
 ## 📂 Active Files (Do Not Scan Outside These First)
 - `STATE.md`
+- `README.md`
+- `requirements.txt`
+- `doc/specification.md`
+- `doc/user-guide.md`
 - `doc/features/01_phase1-router-bridge.md`
-- `doc/walkthroughs/2026-11-25_phase1-verification.md`
-- `doc/plans/2026-11-25_eagle6-freerouting-plan.md`
 - `AGENTS.md`
