@@ -119,7 +119,29 @@ Passing `--brd board.brd` enables:
 
 ---
 
-## 4. Troubleshooting
+## 4. EAGLE v6.6.0 GUI Integration (Optional ULP)
+
+If you prefer launching `eagle6-freerouting` directly from CadSoft EAGLE v6.6.0's Board Editor, symlink or copy `ulp/freerouting_bridge.ulp` into your EAGLE ULP directory:
+
+```bash
+mkdir -p ~/eagle6/ulp
+ln -sf /home/<username>/path/to/eagle6-freerouting/ulp/freerouting_bridge.ulp ~/eagle6/ulp/freerouting_bridge.ulp
+```
+
+Then in EAGLE's Board Editor command bar, run:
+```eagle
+RUN freerouting_bridge
+```
+
+The dialog lets you:
+- Pick a built-in cost profile (`default`, `low-via`, `dense-smd`, `2layer-hv`) or browse for a custom `.rules` file.
+- Click **Suggest DRU** to run `eagle6-freerouting suggest-dru` and populate an EAGLE-compliant `.dru` override, or browse `~/eagle6/dru/`.
+- Configure pass limits, fanout passes, `--no-optimize`, preserve-existing vs `--ripup-all`, and inner power-plane detection.
+- Automatically execute `SCRIPT '<board_dir>/freerouting/<stem>_routed.scr';` on completion with full EAGLE **Undo** support.
+
+---
+
+## 5. Troubleshooting
 
 | Symptom | Cause | Resolution |
 | :--- | :--- | :--- |

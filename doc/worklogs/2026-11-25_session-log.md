@@ -115,3 +115,12 @@
     - Wired `--fanout-passes`, `--no-fanout`, `--no-optimize`, `--profile`, auto-loading `<board_dir>/freerouting/<stem>.rules`, and `suggest-dru` (with `--save-to-library`) into `config.py`, `runner.py`, and `cli.py`.
     - Added 10 unit/CLI tests across `tests/test_dru_advisor.py` and `tests/test_profiles.py` (**56 passed**, 0 ruff issues).
     - Updated `doc/user-guide.md`, `doc/specification.md`, and `STATE.md`.
+
+## 2026-11-25 14:05–14:07 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Completed **Milestone 2.3 (Optional EAGLE v6.6.0 GUI Integration ULP)**:
+    - Created `ulp/freerouting_bridge.ulp` (`#require 6.0000`, `getenv("HOME")` auto-discovery for `eagle6-freerouting` CLI and FreeRouting JAR, `dlgDialog` with cost profile selector, pass/fanout/optimizer/plane controls, inline **Suggest DRU** button, `~/eagle6/dru/` browser, and Undo-safe `exit("SCRIPT '...';")` execution).
+    - Added static verification tests in `tests/test_ulp.py` (**58 passed**, 0 ruff issues).
+    - Documented ULP installation and usage in `doc/user-guide.md` and updated `STATE.md`.

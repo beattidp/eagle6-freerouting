@@ -1,0 +1,228 @@
+#usage "en: <b>eagle6-freerouting Bridge</b>\n"
+       "<p>Runs the standalone <code>eagle6-freerouting</code> Linux CLI from inside "
+       "CadSoft EAGLE v6.6.0's Board Editor, saving Specctra DSN/SES/SCR artifacts to "
+       "<code>&lt;board_dir&gt;/freerouting/</code> and optionally applying the generated "
+       "<code>.scr</code> script with full EAGLE Undo support.</p>"
+       "<p>Requires <code>eagle6-freerouting</code> installed in your Python environment.</p>"
+
+#require 6.0000
+
+// -----------------------------------------------------------------------------
+// Helper functions
+// -----------------------------------------------------------------------------
+
+int fileExists(string path) {
+  string files[];
+  return fileglob(files, path) > 0;
+}
+
+string shellQuote(string s) {
+  // Wrap in single quotes and escape any embedded single quotes for POSIX sh.
+  string parts[];
+  int n = strsplit(parts, s, '\'');
+  string out = "'";
+  for (int i = 0; i < n; ++i) {
+    if (i > 0) out += "'\\''";
+    out += parts[i];
+  }
+  out += "'";
+  return out;
+}
+
+// -----------------------------------------------------------------------------
+// Main entry point
+// -----------------------------------------------------------------------------
+
+if (!board) {
+  dlgMessageBox(":This ULP must be run from a CadSoft EAGLE Board (.brd) editor.");
+  exit(1);
+}
+
+string brdPath = "";
+string brdDir = "";
+string brdStem = "";
+
+board(B) {
+  brdPath = B.name;
+  brdDir = filedir(B.name);
+  brdStem = filesetext(filename(B.name), "");
+}
+
+string home = getenv("HOME");
+string outDir = brdDir + "freerouting/";
+string scrPath = outDir + brdStem + "_routed.scr";
+string logPath = outDir + brdStem + "_ulp.log";
+
+// Auto-detect eagle6-freerouting CLI executable (prefer pyenv virtualenv, else PATH).
+string cliBin = "eagle6-freerouting";
+string pyenvCli = home + "/.pyenv/versions/eagle6-freerouting/bin/eagle6-freerouting";
+if (fileExists(pyenvCli)) {
+  cliBin = pyenvCli;
+}
+
+// Auto-detect FreeRouting JAR (prefer Java 21 build, else upstream v2.5.0 JAR).
+string jarPath = "";
+string jar21 = home + "/.local/share/freerouting/freerouting-2.5.0-java21.jar";
+string jar25 = home + "/.local/share/freerouting/freerouting-2.5.0.jar";
+if (fileExists(jar21)) {
+  jarPath = jar21;
+} else if (fileExists(jar25)) {
+  jarPath = jar25;
+}
+
+// Dialog state defaults
+string druPath = "";
+string rulesPath = "";
+string profiles[] = { "default", "low-via", "dense-smd", "2layer-hv" };
+int profileIdx = 0;
+int maxPasses = 10;
+int fanoutPasses = 1;
+int timeoutSec = 300;
+int preserveExisting = 1;
+int autoPlanes = 1;
+int noOptimize = 0;
+int applyScript = 1;
+
+// Auto-fill <board_dir>/freerouting/<stem>.rules if present.
+string existingRules = outDir + brdStem + ".rules";
+if (fileExists(existingRules)) {
+  rulesPath = existingRules;
+}
+
+int result = dlgDialog("eagle6-freerouting Bridge") {
+  dlgVBoxLayout {
+    dlgLabel("<b>Board:</b> " + brdPath);
+    dlgLabel("<b>Output Folder:</b> " + outDir);
+
+    dlgGroup("Routing Options") {
+      dlgGridLayout {
+        dlgCell(0, 0) dlgLabel("Cost Profile:");
+        dlgCell(0, 1) dlgComboBox(profiles, profileIdx);
+
+        dlgCell(1, 0) dlgLabel("Max Autoroute Passes (-mp):");
+        dlgCell(1, 1) dlgIntEdit(maxPasses, 1, 200);
+
+        dlgCell(2, 0) dlgLabel("Fanout Passes (0 = disable):");
+        dlgCell(2, 1) dlgIntEdit(fanoutPasses, 0, 20);
+
+        dlgCell(3, 0) dlgLabel("Timeout (seconds):");
+        dlgCell(3, 1) dlgIntEdit(timeoutSec, 30, 3600);
+      }
+      dlgCheckBox("Preserve existing manual routes (delta .scr)", preserveExisting);
+      dlgCheckBox("Auto-detect inner power/ground planes (Layers 2..15)", autoPlanes);
+      dlgCheckBox("Disable post-route optimizer (--no-optimize, faster preview)", noOptimize);
+      dlgCheckBox("Apply generated .scr immediately in EAGLE GUI (Undo-safe)", applyScript);
+    }
+
+    dlgGroup("Optional DRU & Rules Overrides") {
+      dlgGridLayout {
+        dlgCell(0, 0) dlgLabel("DRU Override (.dru):");
+        dlgCell(0, 1) dlgStringEdit(druPath);
+        dlgCell(0, 2) dlgPushButton("Browse...") {
+          string startDir = home + "/eagle6/dru";
+          if (!fileExists(startDir)) startDir = brdDir;
+          string picked = dlgFileOpen("Select EAGLE Design Rules (.dru)", startDir, "*.dru");
+          if (picked != "") druPath = picked;
+        }
+        dlgCell(0, 3) dlgPushButton("Suggest DRU") {
+          string cmd = shellQuote(cliBin) + " suggest-dru " + shellQuote(brdPath);
+          int rc = system(cmd);
+          string suggested = outDir + brdStem + "_suggested.dru";
+          if (rc == 0 && fileExists(suggested)) {
+            druPath = suggested;
+            dlgMessageBox(";Generated suggested DRU:\n" + suggested);
+          } else {
+            dlgMessageBox("!Failed to run suggest-dru (exit code " + sprintf("%d", rc) + ").");
+          }
+        }
+
+        dlgCell(1, 0) dlgLabel("Custom Rules (.rules):");
+        dlgCell(1, 1) dlgStringEdit(rulesPath);
+        dlgCell(1, 2) dlgPushButton("Browse...") {
+          string picked = dlgFileOpen("Select FreeRouting Rules (.rules)", outDir, "*.rules");
+          if (picked != "") rulesPath = picked;
+        }
+      }
+    }
+
+    dlgGroup("Toolchain Paths") {
+      dlgGridLayout {
+        dlgCell(0, 0) dlgLabel("eagle6-freerouting CLI:");
+        dlgCell(0, 1) dlgStringEdit(cliBin);
+        dlgCell(1, 0) dlgLabel("FreeRouting JAR (blank = PATH):");
+        dlgCell(1, 1) dlgStringEdit(jarPath);
+      }
+    }
+
+    dlgHBoxLayout {
+      dlgStretch(1);
+      dlgPushButton("+Route Board") dlgAccept();
+      dlgPushButton("-Cancel") dlgReject();
+    }
+  }
+};
+
+if (!result) {
+  exit(0);
+}
+
+// Build POSIX shell command for eagle6-freerouting route.
+string cmd = shellQuote(cliBin) + " route " + shellQuote(brdPath);
+cmd += " --max-passes " + sprintf("%d", maxPasses);
+cmd += " --timeout " + sprintf("%d", timeoutSec);
+
+if (fanoutPasses == 0) {
+  cmd += " --no-fanout";
+} else {
+  cmd += " --fanout-passes " + sprintf("%d", fanoutPasses);
+}
+
+if (noOptimize) {
+  cmd += " --no-optimize";
+}
+if (!preserveExisting) {
+  cmd += " --ripup-all";
+}
+if (!autoPlanes) {
+  cmd += " --no-auto-planes";
+}
+if (druPath != "") {
+  cmd += " --dru " + shellQuote(druPath);
+}
+if (rulesPath != "") {
+  cmd += " --rules " + shellQuote(rulesPath);
+} else {
+  cmd += " --profile " + profiles[profileIdx];
+}
+if (jarPath != "") {
+  cmd += " --freerouting-jar " + shellQuote(jarPath);
+}
+
+// Ensure output directory exists and capture stdout/stderr to log file.
+string fullCmd = "mkdir -p " + shellQuote(outDir) + " && " + cmd + " > " + shellQuote(logPath) + " 2>&1";
+int rc = system(fullCmd);
+
+if (rc != 0 || !fileExists(scrPath)) {
+  string logText = "";
+  if (fileExists(logPath)) {
+    fileread(logText, logPath);
+  }
+  dlgMessageBox(
+    "!eagle6-freerouting failed (exit code " + sprintf("%d", rc) + ").\n\n" +
+    "Log: " + logPath + "\n\n" + logText
+  );
+  exit(rc != 0 ? rc : 1);
+}
+
+if (applyScript) {
+  // Execute the generated .scr inside EAGLE GUI with full Undo support.
+  exit("SCRIPT '" + scrPath + "';");
+} else {
+  dlgMessageBox(
+    ";Routing complete!\n\n" +
+    "Script written to:\n" + scrPath + "\n\n" +
+    "To apply inside EAGLE GUI with full Undo support, run:\n" +
+    "SCRIPT '" + scrPath + "';"
+  );
+  exit(0);
+}
