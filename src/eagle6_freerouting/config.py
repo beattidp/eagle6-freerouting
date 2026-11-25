@@ -24,7 +24,7 @@ class RoutingConfig:
     rules_file: Path | None = None
     preserve_existing: bool = True
     include_keepouts: bool = True
-    include_polygons: bool = False
+    include_polygons: bool = True
 
 
 @dataclass(frozen=True)

@@ -45,7 +45,7 @@ class DsnExportOptions:
 
     preserve_existing: bool = True
     include_keepouts: bool = True
-    include_polygons: bool = False
+    include_polygons: bool = True
     max_chord_error_mm: float = 0.05
 
 
@@ -74,7 +74,7 @@ def _sanitize_ident(raw: str) -> str:
     return cleaned or "unnamed"
 
 
-def _build_layer_maps(board: Board) -> tuple[list[int], dict[int, str], dict[str, int]]:
+def build_layer_maps(board: Board) -> tuple[list[int], dict[int, str], dict[str, int]]:
     """Build active copper layer list and bidirectional EAGLE <-> Specctra maps."""
     active_nums = parse_layer_setup(board.design_rules.layer_setup)
     num_to_name: dict[int, str] = {}
@@ -245,7 +245,7 @@ class DsnExporter:
         self.board = board
         self.options = options or DsnExportOptions()
         self.warnings: list[str] = []
-        self.active_layers, self.layer_num_to_name, self.layer_name_to_num = _build_layer_maps(
+        self.active_layers, self.layer_num_to_name, self.layer_name_to_num = build_layer_maps(
             board
         )
         # Deduplicated padstack registry: key -> (name, s-expr node)

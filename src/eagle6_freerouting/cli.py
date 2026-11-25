@@ -21,7 +21,7 @@ from eagle6_freerouting.brd_parser import (
     parse_board,
 )
 from eagle6_freerouting.config import BackendNotFoundError, RoutingConfig
-from eagle6_freerouting.dsn_exporter import DsnExportOptions, export_dsn
+from eagle6_freerouting.dsn_exporter import DsnExportOptions, build_layer_maps, export_dsn
 from eagle6_freerouting.runner import FreeRoutingError, run_freerouting
 from eagle6_freerouting.scr_emitter import ScrEmitOptions, emit_scr
 from eagle6_freerouting.ses_parser import SesParseError, parse_ses_file
@@ -32,7 +32,7 @@ def _cmd_export_dsn(args: argparse.Namespace) -> int:
     opts = DsnExportOptions(
         preserve_existing=not args.ripup_all,
         include_keepouts=not args.no_keepouts,
-        include_polygons=args.include_polygons,
+        include_polygons=not args.no_polygons,
     )
     result = export_dsn(board, options=opts)
     out_path = Path(args.output)
@@ -59,7 +59,12 @@ def _cmd_export_dsn(args: argparse.Namespace) -> int:
 def _cmd_ses_to_scr(args: argparse.Namespace) -> int:
     board = parse_board(args.brd) if args.brd else None
     default_drill = board.design_rules.min_drill_mm if board else 0.6096
-    session = parse_ses_file(args.ses, default_via_drill_mm=default_drill)
+    layer_name_to_num = build_layer_maps(board)[2] if board else None
+    session = parse_ses_file(
+        args.ses,
+        layer_name_to_num=layer_name_to_num,
+        default_via_drill_mm=default_drill,
+    )
     emit_opts = ScrEmitOptions(
         preserve_existing=not args.ripup_all,
         ripup_all=args.ripup_all,
@@ -104,7 +109,7 @@ def _cmd_route(args: argparse.Namespace) -> int:
         rules_file=Path(args.rules) if args.rules else None,
         preserve_existing=not args.ripup_all,
         include_keepouts=not args.no_keepouts,
-        include_polygons=args.include_polygons,
+        include_polygons=not args.no_polygons,
     )
 
     dsn_opts = DsnExportOptions(
@@ -205,9 +210,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Omit restrict/hole keepouts (workaround for FreeRouting v2.5.0 native binary bug)",
     )
     p_exp.add_argument(
-        "--include-polygons",
+        "--no-polygons",
         action="store_true",
-        help="Include existing copper pour polygons in the DSN wiring section",
+        help="Omit existing copper pour polygons from the DSN wiring section",
     )
     p_exp.add_argument("--json", action="store_true", help="Emit JSON summary to stdout")
     p_exp.set_defaults(func=_cmd_export_dsn)
@@ -274,9 +279,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Omit restrict/hole keepouts (workaround for FreeRouting v2.5.0 native binary bug)",
     )
     p_route.add_argument(
-        "--include-polygons",
+        "--no-polygons",
         action="store_true",
-        help="Include existing copper pour polygons in the DSN wiring section",
+        help="Omit existing copper pour polygons from the DSN wiring section",
     )
     p_route.add_argument(
         "--keep-artifacts",

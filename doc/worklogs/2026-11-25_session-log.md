@@ -46,3 +46,15 @@
     - Implemented `src/eagle6_freerouting/scr_emitter.py` (EAGLE v6.6.0 `.scr` emitter with `GRID MM;`, `SET WIRE_BEND 2;`, drill-grouped `VIA`, layer-grouped `WIRE`, single-quoted signals, delta deduplication of pre-existing segments/vias, and `RATSNEST;`).
     - Implemented `src/eagle6_freerouting/cli.py` and `__main__.py` (`export-dsn`, `ses-to-scr`, `route`).
     - Added 13 unit/CLI tests across `tests/test_runner.py`, `tests/test_ses_parser.py`, and `tests/test_scr_emitter.py` (total **41 passed**, 0 ruff issues).
+
+## 2026-11-25 02:31–02:53 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Compiled FreeRouting `v2.5.0` from `~/github/freerouting` for Java 21 (patched `build.gradle` to Java 21, replaced 84 Java 22+ unnamed `_` variables, replaced `IO.println` with `System.out.println` in `CliRunner.java`, and updated `Freerouting.main` to `public static void main`) and installed `~/.local/share/freerouting/freerouting-2.5.0-java21.jar`.
+  - Completed **Milestone 1.4 (End-to-End Verification via `eagle6-mcp`)**:
+    - **Stage A (`Anz-front-panel.brd`, 2-layer, 2 airwires):** Routed in 48.9s with full keepouts and copper pours (skipped 2,480 existing wire segments and 339 vias); `eagle6-mcp` `validate_edit_script` passed with `drc_delta: errors 0 -> 0, warnings 2 -> 0`.
+    - **Stage B (`Anz-memonly-adp.brd`, 4-layer, 137 airwires):** Routed 5 passes in 150.4s across layers 1, 2 (`Gnd`), 3 (`Supply`), and 16 (239 polylines, 54 vias); fixed two real-world bugs discovered during validation (`msWidth` trace neck-down clamping in `scr_emitter.py` and custom inner-layer name mapping in `cli.py` `ses-to-scr`); post-fix `validate_edit_script` passed with `drc_delta: errors 0 -> 0, warnings 137 -> 68`.
+    - Set `include_polygons=True` as default (with `--no-polygons` opt-out) so copper-pour boards do not generate spurious pour-pin airwires.
+    - Added regression tests in `tests/test_scr_emitter.py` (43 total tests passing, 0 ruff issues).
+    - Wrote `doc/features/01_phase1-router-bridge.md` and `doc/walkthroughs/2026-11-25_phase1-verification.md`, and tagged `v0.1.0-phase1`.

@@ -28,6 +28,7 @@ class ScrEmitOptions:
     preserve_existing: bool = True
     ripup_all: bool = False
     delta_tol_mm: float = 0.005
+    clamp_min_width: bool = True
     source_label: str = ""
 
 
@@ -231,6 +232,11 @@ def emit_scr(
             )
 
     # Emit traces grouped by copper layer to minimize LAYER switches.
+    min_width_mm = (
+        board.design_rules.min_width_mm
+        if (opts.clamp_min_width and board is not None)
+        else 0.0
+    )
     if wires_to_emit:
         lines.append("# --- Traces ---")
         sorted_wires = sorted(wires_to_emit, key=lambda w: (w.layer_num, w.net))
@@ -239,11 +245,12 @@ def emit_scr(
             if wire.layer_num != current_layer:
                 lines.append(f"LAYER {wire.layer_num};")
                 current_layer = wire.layer_num
+            eff_width = max(wire.width_mm, min_width_mm)
             pts_str = " ".join(
                 f"({_fmt_mm(px)} {_fmt_mm(py)})" for px, py in wire.points_mm
             )
             lines.append(
-                f"WIRE {_quote_signal(wire.net)} {_fmt_mm(wire.width_mm)} {pts_str};"
+                f"WIRE {_quote_signal(wire.net)} {_fmt_mm(eff_width)} {pts_str};"
             )
 
     lines.append("RATSNEST;")

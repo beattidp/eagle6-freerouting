@@ -144,6 +144,54 @@ def test_emit_scr_ripup_all_includes_ripup_command() -> None:
     assert "\nRIPUP;\n" in res.script_text
 
 
+def test_emit_scr_clamps_necked_down_widths_to_dru_min(tmp_path: Path) -> None:
+    """Regression test: FreeRouting neck-down traces below msWidth must be clamped."""
+    brd_file = tmp_path / "sample.brd"
+    brd_file.write_text(SAMPLE_BRD_XML, encoding="utf-8")
+    board = parse_board(brd_file)  # msWidth = 10mil = 0.254mm
+
+    session = SessionRoutes(
+        source_name="sample.brd",
+        wires=[SesWire("SIG_A", "Top", 1, 0.115, ((0.0, 0.0), (5.0, 0.0)))],
+    )
+    res = emit_scr(session, board=board, options=ScrEmitOptions(clamp_min_width=True))
+    assert "WIRE 'SIG_A' 0.2540 (0.0000 0.0000) (5.0000 0.0000);" in res.script_text
+
+
+def test_cli_ses_to_scr_maps_custom_4layer_names_from_brd(tmp_path: Path) -> None:
+    """Regression test: ses-to-scr --brd must resolve custom inner layer names (Gnd/Supply)."""
+    brd_4l = SAMPLE_BRD_XML.replace(
+        '<layer number="16" name="Bottom" active="yes" visible="yes"/>',
+        '<layer number="2" name="Gnd" active="yes" visible="yes"/>\n'
+        '  <layer number="3" name="Supply" active="yes" visible="yes"/>\n'
+        '  <layer number="16" name="Bottom" active="yes" visible="yes"/>',
+    ).replace('value="(1*16)"', 'value="(1+2*3+16)"')
+    brd_file = tmp_path / "four_layer.brd"
+    brd_file.write_text(brd_4l, encoding="utf-8")
+
+    ses_file = tmp_path / "four_layer.ses"
+    ses_file.write_text(
+        '(session "four_layer"\n'
+        "  (routes\n"
+        "    (resolution mm 100000)\n"
+        "    (network_out\n"
+        '      (net "SIG_A"\n'
+        "        (wire (path Gnd 25400 100000 100000 500000 100000))\n"
+        "        (wire (path Supply 25400 500000 100000 500000 500000))\n"
+        "      )\n"
+        "    )\n"
+        "  )\n"
+        ")\n",
+        encoding="utf-8",
+    )
+    out_scr = tmp_path / "four_layer.scr"
+    rc = main(["ses-to-scr", str(ses_file), "-o", str(out_scr), "--brd", str(brd_file)])
+    assert rc == 0
+    text = out_scr.read_text(encoding="utf-8")
+    assert "LAYER 2;\nWIRE 'SIG_A' 0.2540" in text
+    assert "LAYER 3;\nWIRE 'SIG_A' 0.2540" in text
+
+
 def test_cli_end_to_end_route_synthetic_board(tmp_path: Path) -> None:
     """Exercise the full CLI `route` subcommand end-to-end with freerouting-cli."""
     if not shutil.which("freerouting-cli"):
