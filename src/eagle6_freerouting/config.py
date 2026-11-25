@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -25,6 +25,9 @@ class RoutingConfig:
     preserve_existing: bool = True
     include_keepouts: bool = True
     include_polygons: bool = True
+    auto_detect_planes: bool = True
+    power_layers: dict[int, str] = field(default_factory=dict)
+    signal_layers: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)

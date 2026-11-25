@@ -75,3 +75,15 @@
   - Inspected `~/hdw/Anz-memonly-adp/Anz-memonly-adp.brd` (read-only) to diagnose the 68 remaining airwires from Phase 1 Stage B: confirmed it is a 4-layer `(1+2*3+16)` board with full-board dedicated inner planes (`GND` on Layer 2: 41 airwires; `VDD-3,3` on Layer 3: 27 airwires — 50% of all 137 airwires) that Phase 1 exported as `(type signal)` instead of Specctra `(type power)` + `(plane ...)`.
   - Drafted the Phase 2 Architecture & Implementation Plan in `doc/plans/2026-11-25_phase2-plan.md` prioritizing Milestone 2.1 (inner-plane polygon awareness + per-board `<board_dir>/freerouting/` output folder), followed by `.rules` cost profiles (2.2), optional EAGLE 6.6.0 GUI ULP (`ulp/freerouting_bridge.ulp`, 2.3), and optional decoupled MCP wrapper (2.4).
   - Updated `STATE.md` and committed the Phase 2 plan.
+
+## 2026-11-25 11:32–11:43 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Completed **Milestone 2.1 (Inner-Plane Polygon Awareness & Per-Board Output Subfolder)**:
+    - Updated `src/eagle6_freerouting/dsn_exporter.py` to auto-detect dedicated single-net inner copper pours (`2..15`, `>= 50%` board area) and emit Specctra `(layer <name> (type power) (use_net "<net>"))` + `(plane "<net>" (polygon ...))`, with `--power-layer`, `--signal-layer`, and `--no-auto-planes` overrides in `config.py` and `cli.py`.
+    - Updated `src/eagle6_freerouting/cli.py` to make `-o/--output` optional, defaulting to `<board_dir>/freerouting/` (`<stem>_routed.scr`, `<stem>.dsn`, `<stem>.ses`, `<stem>_report.json`, with `--no-keep-artifacts` opt-out).
+    - Added 3 unit/CLI tests in `tests/test_dsn_exporter.py` and `tests/test_scr_emitter.py` (46 total tests passing, 0 ruff issues).
+    - Re-ran `Anz-memonly-adp.brd` into `~/hdw/Anz-memonly-adp/freerouting/` and validated via `eagle6-mcp` `validate_edit_script` (`drc_delta: errors 0 -> 0`, `warnings 137 -> 79`, **zero** signal traces on Layer 2 `Gnd` or Layer 3 `Supply`).
+    - Confirmed two physical board-design causes for the 79 remaining airwires on `Anz-memonly-adp.brd`: (1) `U4` and `U5` (`TSOP-II-44`, both Top side) overlap at `(61.00, 44.50)` vs `(60.50, 43.50)` causing 42 pin-to-pin collisions; (2) `U6`/`U7`/`U8` (`TFBGA48-0.75-9X11MM`, 0.75 mm pitch) cannot be fanned out with DRU `0.7644 mm` vias.
+    - Updated `doc/user-guide.md`, `doc/specification.md`, and `STATE.md`.

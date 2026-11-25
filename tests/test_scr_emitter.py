@@ -192,6 +192,23 @@ def test_cli_ses_to_scr_maps_custom_4layer_names_from_brd(tmp_path: Path) -> Non
     assert "LAYER 3;\nWIRE 'SIG_A' 0.2540" in text
 
 
+def test_cli_default_per_board_output_folder(tmp_path: Path) -> None:
+    """Omitting -o writes .scr, .dsn, .ses, and _report.json into <board_dir>/freerouting/."""
+    if not shutil.which("freerouting-cli"):
+        pytest.skip("freerouting-cli not available")
+
+    brd_file = tmp_path / "default_out.brd"
+    brd_file.write_text(SAMPLE_BRD_XML, encoding="utf-8")
+
+    rc = main(["route", str(brd_file), "--max-passes", "5", "--no-keepouts", "--json"])
+    assert rc == 0
+    out_dir = tmp_path / "freerouting"
+    assert (out_dir / "default_out_routed.scr").is_file()
+    assert (out_dir / "default_out.dsn").is_file()
+    assert (out_dir / "default_out.ses").is_file()
+    assert (out_dir / "default_out_report.json").is_file()
+
+
 def test_cli_end_to_end_route_synthetic_board(tmp_path: Path) -> None:
     """Exercise the full CLI `route` subcommand end-to-end with freerouting-cli."""
     if not shutil.which("freerouting-cli"):

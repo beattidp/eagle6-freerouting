@@ -53,16 +53,16 @@ Before autorouting, confirm your board is clean:
 #### Finishing Unrouted Airwires (Default: Preserve Existing Routes)
 ```bash
 eagle6-freerouting route ~/hdw/MyBoard/MyBoard.brd \
-  -o ~/hdw/MyBoard/routed.scr \
   --freerouting-jar ~/.local/share/freerouting/freerouting-2.5.0-java21.jar \
   --max-passes 20 \
   --timeout 300 \
-  --keep-artifacts /tmp/myboard-routing \
   --json
 ```
 
 In default preserve-existing mode:
-- Existing copper traces, vias, and copper pours (`<polygon>`) are exported with `(type protect)` so FreeRouting routes around them.
+- Outputs are written automatically to `<board_dir>/freerouting/` (`<stem>_routed.scr`, `<stem>.dsn`, `<stem>.ses`, and `<stem>_report.json`) unless `-o` or `--no-keep-artifacts` is passed.
+- Dedicated single-net inner copper pours (layers `2..15` covering `>= 50%` of the board area) are auto-detected and exported as Specctra `(type power)` planes (`--power-layer NUM=NET` and `--signal-layer NUM` override detection).
+- Existing copper traces, vias, and non-plane copper pours are exported with `(type protect)` so FreeRouting routes around them.
 - The emitted `.scr` is **delta-filtered** against the original `.brd`: existing traces and vias are skipped, and only newly routed polylines and vias are written.
 - Any trace segment FreeRouting necks down below your board's DRU `msWidth` is clamped up to `msWidth` to prevent DRC width violations.
 

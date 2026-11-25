@@ -1,5 +1,5 @@
 # Project State & Session Handoff
-*Last Updated: 2026-11-25 11:02 MST (-07:00)*
+*Last Updated: 2026-11-25 11:43 MST (-07:00)*
 
 ## 🎯 Current Goal
 - Build **`eagle6-freerouting`**, a standalone Linux tool (and optional MCP/CLI bridge) that routes CadSoft EAGLE v6.6.0 boards using the external **FreeRouting** autorouter via **Specctra DSN (`.dsn`) / Session (`.ses`)** files, emitting reviewable EAGLE `.scr` trace/via scripts.
@@ -20,15 +20,16 @@
   - Fixed `include_polygons=True` default, `msWidth` neck-down clamping in `scr_emitter.py`, and custom inner-layer name mapping in `ses-to-scr`, with regression tests (43 passed, 0 ruff issues).
   - Documented Phase 1 in `doc/features/01_phase1-router-bridge.md` and `doc/walkthroughs/2026-11-25_phase1-verification.md`.
 - Generated tracked `requirements.txt` (`>=` constraints, excluding editable self-reference) and created `README.md`, `doc/user-guide.md`, and `doc/specification.md` (`e4f2596`).
-- Diagnosed `Anz-memonly-adp.brd` (4-layer `(1+2*3+16)` with full-board `GND` plane on Layer 2 and `VDD-3,3` plane on Layer 3 accounting for 68/137 airwires) and drafted Phase 2 Plan in `doc/plans/2026-11-25_phase2-plan.md`.
+- Diagnosed `Anz-memonly-adp.brd` and drafted Phase 2 Plan in `doc/plans/2026-11-25_phase2-plan.md` (`35cc4f5`).
+- Completed **Milestone 2.1**: implemented inner-plane polygon awareness (`(type power)` + `(plane ...)` in `dsn_exporter.py` with `--power-layer`/`--signal-layer`/`--no-auto-planes`) and default per-board `<board_dir>/freerouting/` output folder + `_report.json` in `cli.py` (46 tests passing, 0 ruff issues).
+- Re-ran `Anz-memonly-adp.brd` into `~/hdw/Anz-memonly-adp/freerouting/` (0 DRC errors, Layers 2 & 3 planes kept 100% signal-free) and confirmed remaining 79 airwires stem from `U4`/`U5` TSOP-II-44 overlap (42 pin collisions) and `0.7644 mm` vias vs `0.75 mm`-pitch BGAs (`U6`–`U8`).
 - Sibling `eagle6-mcp` v0.2.0 (`v0.2.0-phase2`) is complete, pushed, and registered as an active Antigravity plugin (`customization://eagle6-mcp`).
 
 ## 🚧 In Progress / Blockers
-- Awaiting user approval of `doc/plans/2026-11-25_phase2-plan.md` to start Milestone 2.1.
+- Ready for Milestone 2.2 (`.rules` cost profiles & optimizer controls).
 
 ## ⏭️ Exact Next Step
-1. Implement **Milestone 2.1**: inner-plane polygon awareness (`(type power)` + `(plane ...)` in `dsn_exporter.py` with `--power-layer` / `--signal-layer` overrides) and default per-board `<board_dir>/freerouting/` output folder + `_report.json` in `cli.py`.
-2. Re-run `Anz-memonly-adp.brd` into `~/hdw/Anz-memonly-adp/freerouting/`, validate via `eagle6-mcp` (`validate_edit_script`, `run_drc`), and render before/after views for user inspection.
+1. Begin **Milestone 2.2**: implement `src/eagle6_freerouting/profiles.py` (built-in `.rules` cost profiles `default`, `low-via`, `dense-smd`, `2layer-hv`, auto-loading `<board_dir>/freerouting/<stem>.rules`, and `--no-optimize` preview flag) + unit tests.
 
 ## 📂 Active Files (Do Not Scan Outside These First)
 - `STATE.md`

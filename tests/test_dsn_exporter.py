@@ -135,6 +135,61 @@ def test_export_dsn_ripup_all_omits_existing_wiring(tmp_path: Path) -> None:
     assert wiring == ["wiring"]
 
 
+def test_export_dsn_auto_detects_inner_power_planes(tmp_path: Path) -> None:
+    """Dedicated single-net inner copper pours must export as (type power) + (plane)."""
+    brd_4l = (
+        SAMPLE_BRD_XML.replace(
+            '<layer number="16" name="Bottom" active="yes" visible="yes"/>',
+            '<layer number="2" name="Gnd" active="yes" visible="yes"/>\n'
+            '  <layer number="3" name="Supply" active="yes" visible="yes"/>\n'
+            '  <layer number="16" name="Bottom" active="yes" visible="yes"/>',
+        )
+        .replace('value="(1*16)"', 'value="(1+2*3+16)"')
+        .replace(
+            '<via x="9.05" y="10" extent="1-16" drill="0.6"/>',
+            '<via x="9.05" y="10" extent="1-16" drill="0.6"/>\n'
+            '      <polygon width="0.254" layer="2">\n'
+            '        <vertex x="0" y="0"/>\n'
+            '        <vertex x="40" y="0"/>\n'
+            '        <vertex x="40" y="30"/>\n'
+            '        <vertex x="0" y="30"/>\n'
+            "      </polygon>",
+        )
+    )
+    brd_file = tmp_path / "four_layer.brd"
+    brd_file.write_text(brd_4l, encoding="utf-8")
+    board = parse_board(brd_file)
+
+    res = export_dsn(board)
+    assert res.power_planes == {2: "GND"}
+
+    ast = parse_sexpr(res.dsn_text)
+    structure = find_child(ast, "structure")
+    assert structure is not None
+    layers = {lyr[1]: lyr for lyr in find_children(structure, "layer")}
+    assert find_child(layers["Gnd"], "type") == ["type", "power"]
+    assert find_child(layers["Gnd"], "use_net") == ["use_net", "GND"]
+    assert find_child(layers["Supply"], "type") == ["type", "signal"]
+
+    planes = find_children(structure, "plane")
+    assert len(planes) == 1
+    assert planes[0][1] == "GND"
+
+    # Signal-layer override keeps Layer 2 as a signal layer.
+    res_sig = export_dsn(board, DsnExportOptions(signal_layers=frozenset({2})))
+    assert res_sig.power_planes == {}
+
+
+def test_export_dsn_benchmark_4layer_detects_planes() -> None:
+    """Verify Anz-memonly-adp.brd auto-detects Layer 2 (GND) and Layer 3 (VDD-3,3)."""
+    real_brd = Path.home() / "hdw" / "Anz-memonly-adp" / "Anz-memonly-adp.brd"
+    if not real_brd.is_file():
+        pytest.skip("Anz-memonly-adp.brd not available")
+    board = parse_board(real_brd)
+    res = export_dsn(board)
+    assert res.power_planes == {2: "GND", 3: "VDD-3,3"}
+
+
 def test_export_dsn_benchmark_board_ast() -> None:
     """Verify Anz-front-panel.brd exports cleanly to a parseable Specctra DSN."""
     real_brd = Path.home() / "hdw" / "Anz-front-panel" / "Anz-front-panel.brd"

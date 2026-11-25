@@ -27,15 +27,44 @@ from eagle6_freerouting.scr_emitter import ScrEmitOptions, emit_scr
 from eagle6_freerouting.ses_parser import SesParseError, parse_ses_file
 
 
+def _parse_power_layer_args(raw_items: list[str] | None) -> dict[int, str]:
+    """Parse repeatable ``--power-layer <num>=<net>`` CLI arguments."""
+    result: dict[int, str] = {}
+    for item in raw_items or []:
+        if "=" not in item:
+            raise ValueError(f"Invalid --power-layer '{item}': expected '<layer_num>=<net_name>'")
+        num_s, net = item.split("=", 1)
+        try:
+            num = int(num_s.strip())
+        except ValueError as exc:
+            raise ValueError(f"Invalid layer number in --power-layer '{item}'") from exc
+        if not (1 <= num <= 16) or not net.strip():
+            raise ValueError(f"Invalid --power-layer '{item}': layer must be 1..16 with net name")
+        result[num] = net.strip()
+    return result
+
+
+def _default_freerouting_dir(board_path: str | Path) -> Path:
+    """Return the default per-board output directory ``<board_dir>/freerouting``."""
+    return Path(board_path).resolve().parent / "freerouting"
+
+
 def _cmd_export_dsn(args: argparse.Namespace) -> int:
     board = parse_board(args.board, dru_path=args.dru)
     opts = DsnExportOptions(
         preserve_existing=not args.ripup_all,
         include_keepouts=not args.no_keepouts,
         include_polygons=not args.no_polygons,
+        auto_detect_planes=not args.no_auto_planes,
+        power_layers=_parse_power_layer_args(args.power_layer),
+        signal_layers=frozenset(args.signal_layer or []),
     )
     result = export_dsn(board, options=opts)
-    out_path = Path(args.output)
+    out_path = (
+        Path(args.output)
+        if args.output
+        else _default_freerouting_dir(args.board) / f"{Path(args.board).stem}.dsn"
+    )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(result.dsn_text, encoding="utf-8")
 
@@ -44,13 +73,17 @@ def _cmd_export_dsn(args: argparse.Namespace) -> int:
         "board": str(args.board),
         "dsn_path": str(out_path),
         "layers": result.layer_num_to_name,
+        "power_planes": {str(k): v for k, v in result.power_planes.items()},
         "via_padstacks": len(result.via_padstacks),
         "warnings": result.warnings,
     }
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
-        print(f"Exported DSN: {out_path} ({len(result.dsn_text)} bytes)")
+        planes_str = (
+            f", power_planes={result.power_planes}" if result.power_planes else ""
+        )
+        print(f"Exported DSN: {out_path} ({len(result.dsn_text)} bytes{planes_str})")
         for warn in result.warnings:
             print(f"WARNING: {warn}", file=sys.stderr)
     return 0
@@ -71,7 +104,13 @@ def _cmd_ses_to_scr(args: argparse.Namespace) -> int:
         source_label=str(args.brd or args.ses),
     )
     scr_res = emit_scr(session, board=board, options=emit_opts)
-    out_path = Path(args.output)
+    if args.output:
+        out_path = Path(args.output)
+    elif args.brd:
+        out_path = _default_freerouting_dir(args.brd) / f"{Path(args.brd).stem}_routed.scr"
+    else:
+        ses_p = Path(args.ses).resolve()
+        out_path = ses_p.parent / f"{ses_p.stem}_routed.scr"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(scr_res.script_text, encoding="utf-8")
 
@@ -97,6 +136,8 @@ def _cmd_ses_to_scr(args: argparse.Namespace) -> int:
 
 def _cmd_route(args: argparse.Namespace) -> int:
     board = parse_board(args.board, dru_path=args.dru)
+    power_layers = _parse_power_layer_args(args.power_layer)
+    signal_layers = frozenset(args.signal_layer or [])
     cfg = RoutingConfig(
         freerouting_bin=Path(args.freerouting_bin) if args.freerouting_bin else None,
         freerouting_jar=Path(args.freerouting_jar) if args.freerouting_jar else None,
@@ -110,21 +151,45 @@ def _cmd_route(args: argparse.Namespace) -> int:
         preserve_existing=not args.ripup_all,
         include_keepouts=not args.no_keepouts,
         include_polygons=not args.no_polygons,
+        auto_detect_planes=not args.no_auto_planes,
+        power_layers=power_layers,
+        signal_layers=signal_layers,
     )
 
     dsn_opts = DsnExportOptions(
         preserve_existing=cfg.preserve_existing,
         include_keepouts=cfg.include_keepouts,
         include_polygons=cfg.include_polygons,
+        auto_detect_planes=cfg.auto_detect_planes,
+        power_layers=cfg.power_layers,
+        signal_layers=cfg.signal_layers,
     )
     dsn_res = export_dsn(board, options=dsn_opts)
 
     stem = Path(args.board).stem
-    if args.keep_artifacts:
-        work_dir = Path(args.keep_artifacts)
-        work_dir.mkdir(parents=True, exist_ok=True)
-        dsn_path = work_dir / f"{stem}.dsn"
-        ses_path = work_dir / f"{stem}.ses"
+    out_path = (
+        Path(args.output)
+        if args.output
+        else _default_freerouting_dir(args.board) / f"{stem}_routed.scr"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # By default keep .dsn and .ses alongside the .scr (or in --keep-artifacts),
+    # unless --no-keep-artifacts is requested.
+    artifact_dir: Path | None
+    if args.no_keep_artifacts:
+        artifact_dir = None
+    elif args.keep_artifacts:
+        artifact_dir = Path(args.keep_artifacts)
+    else:
+        artifact_dir = out_path.parent
+
+    dsn_saved: str | None = None
+    ses_saved: str | None = None
+    if artifact_dir is not None:
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        dsn_path = artifact_dir / f"{stem}.dsn"
+        ses_path = artifact_dir / f"{stem}.ses"
         dsn_path.write_text(dsn_res.dsn_text, encoding="utf-8")
         route_res = run_freerouting(dsn_path, ses_path, config=cfg)
         session = parse_ses_file(
@@ -133,6 +198,8 @@ def _cmd_route(args: argparse.Namespace) -> int:
             dsn_via_padstacks=dsn_res.via_padstacks,
             default_via_drill_mm=board.design_rules.min_drill_mm,
         )
+        dsn_saved = str(dsn_path)
+        ses_saved = str(ses_path)
     else:
         with tempfile.TemporaryDirectory(prefix="eagle6-freerouting-") as tmpdir:
             dsn_path = Path(tmpdir) / f"{stem}.dsn"
@@ -156,16 +223,19 @@ def _cmd_route(args: argparse.Namespace) -> int:
         ),
     )
 
-    out_path = Path(args.output)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(scr_res.script_text, encoding="utf-8")
+    report_path = out_path.parent / f"{stem}_report.json"
 
     summary = {
         "command": "route",
         "board": str(args.board),
         "scr_path": str(out_path),
+        "report_path": str(report_path),
+        "dsn_path": dsn_saved,
+        "ses_path": ses_saved,
         "backend": route_res.backend_kind,
         "elapsed_s": round(route_res.elapsed_s, 3),
+        "power_planes": {str(k): v for k, v in dsn_res.power_planes.items()},
         "unrouted_count": route_res.unrouted_count,
         "violation_count": route_res.violation_count,
         "emitted_wires": scr_res.emitted_wires,
@@ -174,6 +244,8 @@ def _cmd_route(args: argparse.Namespace) -> int:
         "skipped_existing_vias": scr_res.skipped_existing_vias,
         "warnings": dsn_res.warnings + session.warnings,
     }
+    report_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
@@ -197,7 +269,11 @@ def build_parser() -> argparse.ArgumentParser:
     # export-dsn
     p_exp = sub.add_parser("export-dsn", help="Export an EAGLE v6 .brd file to Specctra .dsn")
     p_exp.add_argument("board", help="Path to source EAGLE v6 .brd file (read-only)")
-    p_exp.add_argument("-o", "--output", required=True, help="Output .dsn file path")
+    p_exp.add_argument(
+        "-o",
+        "--output",
+        help="Output .dsn file path (default: <board_dir>/freerouting/<stem>.dsn)",
+    )
     p_exp.add_argument("--dru", help="Optional external .dru file overriding board design rules")
     p_exp.add_argument(
         "--ripup-all",
@@ -214,16 +290,38 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Omit existing copper pour polygons from the DSN wiring section",
     )
+    p_exp.add_argument(
+        "--no-auto-planes",
+        action="store_true",
+        help="Disable automatic detection of inner copper pours as Specctra power planes",
+    )
+    p_exp.add_argument(
+        "--power-layer",
+        action="append",
+        metavar="NUM=NET",
+        help="Force copper layer NUM (1..16) as a power plane for NET (repeatable)",
+    )
+    p_exp.add_argument(
+        "--signal-layer",
+        action="append",
+        type=int,
+        metavar="NUM",
+        help="Force copper layer NUM to remain a routable signal layer (repeatable)",
+    )
     p_exp.add_argument("--json", action="store_true", help="Emit JSON summary to stdout")
     p_exp.set_defaults(func=_cmd_export_dsn)
 
     # ses-to-scr
     p_ses = sub.add_parser("ses-to-scr", help="Translate Specctra .ses routes to EAGLE v6 .scr")
     p_ses.add_argument("ses", help="Input Specctra .ses file path")
-    p_ses.add_argument("-o", "--output", required=True, help="Output EAGLE .scr file path")
+    p_ses.add_argument(
+        "-o",
+        "--output",
+        help="Output EAGLE .scr path (default: <brd_dir>/freerouting/<stem>_routed.scr)",
+    )
     p_ses.add_argument(
         "--brd",
-        help="Original EAGLE .brd file (enables delta deduplication of existing traces/vias)",
+        help="Original EAGLE .brd file (enables layer mapping, delta filter, and msWidth clamp)",
     )
     p_ses.add_argument(
         "--ripup-all",
@@ -236,7 +334,11 @@ def build_parser() -> argparse.ArgumentParser:
     # route
     p_route = sub.add_parser("route", help="End-to-end .brd -> .dsn -> FreeRouting -> .ses -> .scr")
     p_route.add_argument("board", help="Path to source EAGLE v6 .brd file (read-only)")
-    p_route.add_argument("-o", "--output", required=True, help="Output EAGLE .scr file path")
+    p_route.add_argument(
+        "-o",
+        "--output",
+        help="Output EAGLE .scr path (default: <board_dir>/freerouting/<stem>_routed.scr)",
+    )
     p_route.add_argument("--dru", help="Optional external .dru file overriding board design rules")
     p_route.add_argument(
         "--max-passes",
@@ -284,8 +386,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="Omit existing copper pour polygons from the DSN wiring section",
     )
     p_route.add_argument(
+        "--no-auto-planes",
+        action="store_true",
+        help="Disable automatic detection of inner copper pours as Specctra power planes",
+    )
+    p_route.add_argument(
+        "--power-layer",
+        action="append",
+        metavar="NUM=NET",
+        help="Force copper layer NUM (1..16) as a power plane for NET (repeatable)",
+    )
+    p_route.add_argument(
+        "--signal-layer",
+        action="append",
+        type=int,
+        metavar="NUM",
+        help="Force copper layer NUM to remain a routable signal layer (repeatable)",
+    )
+    p_route.add_argument(
         "--keep-artifacts",
-        help="Directory to preserve intermediate .dsn and .ses files",
+        help="Override directory for intermediate .dsn and .ses files (default: beside .scr)",
+    )
+    p_route.add_argument(
+        "--no-keep-artifacts",
+        action="store_true",
+        help="Discard intermediate .dsn and .ses files after generating .scr",
     )
     p_route.add_argument("--json", action="store_true", help="Emit JSON summary to stdout")
     p_route.set_defaults(func=_cmd_route)
@@ -301,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         return int(args.func(args))
     except (
         FileNotFoundError,
+        ValueError,
         LegacyBinaryFormatError,
         BoardParseError,
         BackendNotFoundError,

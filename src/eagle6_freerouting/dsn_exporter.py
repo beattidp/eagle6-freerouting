@@ -18,6 +18,7 @@ from eagle6_freerouting.geometry import (
     discretize_arc,
     parse_layer_setup,
     parse_rotation,
+    polygon_area,
     transform_point,
 )
 from eagle6_freerouting.models import (
@@ -46,6 +47,10 @@ class DsnExportOptions:
     preserve_existing: bool = True
     include_keepouts: bool = True
     include_polygons: bool = True
+    auto_detect_planes: bool = True
+    plane_area_threshold: float = 0.50
+    power_layers: dict[int, str] = field(default_factory=dict)
+    signal_layers: frozenset[int] = frozenset()
     max_chord_error_mm: float = 0.05
 
 
@@ -57,6 +62,7 @@ class DsnExportResult:
     layer_num_to_name: dict[int, str]
     layer_name_to_num: dict[str, int]
     via_padstacks: dict[str, tuple[float, float, str]]  # name -> (drill_mm, diam_mm, extent)
+    power_planes: dict[int, str] = field(default_factory=dict)  # eagle layer -> net name
     warnings: list[str] = field(default_factory=list)
 
 
@@ -251,6 +257,56 @@ class DsnExporter:
         # Deduplicated padstack registry: key -> (name, s-expr node)
         self._padstacks: dict[tuple[object, ...], tuple[str, list[object]]] = {}
         self._via_padstacks: dict[str, tuple[float, float, str]] = {}
+        self._outer_boundary_pts: list[tuple[float, float]] = []
+        self.power_planes: dict[int, str] = {}
+
+    def _detect_power_planes(self, board_area_mm2: float) -> dict[int, str]:
+        """Identify dedicated inner power/ground plane layers (layers 2..15).
+
+        An inner copper layer is classified as a Specctra ``(type power)`` plane
+        when either:
+        - Explicitly declared in ``options.power_layers``, or
+        - ``options.auto_detect_planes`` is enabled, the layer is not excluded by
+          ``options.signal_layers``, all copper pours on that layer belong to a
+          single signal, and their combined area covers at least
+          ``options.plane_area_threshold`` of the board outline area.
+        """
+        planes: dict[int, str] = {}
+
+        # Explicit overrides first.
+        for lyr_num, net_name in self.options.power_layers.items():
+            if lyr_num in self.layer_num_to_name:
+                planes[lyr_num] = net_name
+            else:
+                self.warnings.append(
+                    f"Ignoring --power-layer {lyr_num}={net_name}: layer {lyr_num} is not active."
+                )
+
+        if not self.options.auto_detect_planes:
+            return planes
+
+        # Group signal polygons by inner copper layer (2..15).
+        polys_by_layer: dict[int, list[tuple[str, Polygon]]] = {}
+        for sig in self.board.signals.values():
+            for poly in sig.polygons:
+                if 2 <= poly.layer <= 15 and poly.layer in self.layer_num_to_name:
+                    polys_by_layer.setdefault(poly.layer, []).append((sig.name, poly))
+
+        for lyr_num, entries in sorted(polys_by_layer.items()):
+            if lyr_num in planes or lyr_num in self.options.signal_layers:
+                continue
+            net_names = {sig_name for sig_name, _ in entries}
+            if len(net_names) != 1:
+                continue
+            total_area = sum(
+                polygon_area(_polygon_to_points(poly, self.options.max_chord_error_mm))
+                for _, poly in entries
+            )
+            min_plane_area = board_area_mm2 * self.options.plane_area_threshold
+            if board_area_mm2 <= 0.0 or total_area >= min_plane_area:
+                planes[lyr_num] = next(iter(net_names))
+
+        return planes
 
     def _register_tht_padstack(self, pad: Pad) -> str:
         """Register (or reuse) a through-hole padstack across all active copper layers."""
@@ -398,6 +454,7 @@ class DsnExporter:
         cutout_keepouts: list[list[object]] = []
         if loops and len(loops[0]) >= 3:
             outer = loops[0]
+            self._outer_boundary_pts = list(outer)
             coords = [c for pt in outer for c in (_fmt(pt[0]), _fmt(pt[1]))]
             boundary_node: list[object] = ["boundary", ["path", "pcb", "0", *coords]]
             for inner_loop in loops[1:]:
@@ -420,23 +477,73 @@ class DsnExporter:
         else:
             pad = 5.0
             x0, y0, x1, y1 = min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad
+        self._outer_boundary_pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
         boundary_node = [
             "boundary",
             ["rect", "pcb", _fmt(x0), _fmt(y0), _fmt(x1), _fmt(y1)],
         ]
         return boundary_node, cutout_keepouts
 
-    def _build_structure(self, default_via_name: str, all_via_names: list[str]) -> list[object]:
+    def _build_plane_nodes(self) -> list[list[object]]:
+        """Build Specctra ``(plane "<net>" (polygon <layer> 0 ...))`` nodes."""
+        nodes: list[list[object]] = []
+        for lyr_num, net_name in sorted(self.power_planes.items()):
+            lyr_name = self.layer_num_to_name[lyr_num]
+            sig = self.board.signals.get(net_name)
+            emitted_any = False
+            if sig is not None:
+                for poly in sig.polygons:
+                    if poly.layer != lyr_num:
+                        continue
+                    pts = _polygon_to_points(poly, self.options.max_chord_error_mm)
+                    if len(pts) < 3:
+                        continue
+                    coords = [c for pt in pts for c in (_fmt(pt[0]), _fmt(pt[1]))]
+                    plane_node: list[object] = [
+                        "plane",
+                        QuotedString(net_name),
+                        ["polygon", lyr_name, "0", *coords],
+                    ]
+                    nodes.append(plane_node)
+                    emitted_any = True
+            # If a power layer was forced via --power-layer without an existing polygon,
+            # synthesize a full-board plane from the outer boundary.
+            if not emitted_any and len(self._outer_boundary_pts) >= 3:
+                coords = [c for pt in self._outer_boundary_pts for c in (_fmt(pt[0]), _fmt(pt[1]))]
+                nodes.append(["plane", QuotedString(net_name), ["polygon", lyr_name, "0", *coords]])
+        return nodes
+
+    def _build_structure(
+        self,
+        boundary_node: list[object],
+        cutout_keepouts: list[list[object]],
+        default_via_name: str,
+        all_via_names: list[str],
+    ) -> list[object]:
         """Build the Specctra ``(structure ...)`` section."""
         dru = self.board.design_rules
         children: list[object] = []
 
         for idx, lyr_num in enumerate(self.active_layers):
             lyr_name = self.layer_num_to_name[lyr_num]
-            children.append(["layer", lyr_name, ["type", "signal"], ["property", ["index", idx]]])
+            if lyr_num in self.power_planes:
+                net_name = self.power_planes[lyr_num]
+                children.append(
+                    [
+                        "layer",
+                        lyr_name,
+                        ["type", "power"],
+                        ["use_net", QuotedString(net_name)],
+                        ["property", ["index", idx]],
+                    ]
+                )
+            else:
+                children.append(
+                    ["layer", lyr_name, ["type", "signal"], ["property", ["index", idx]]]
+                )
 
-        boundary_node, cutout_keepouts = self._build_boundary_nodes()
         children.append(boundary_node)
+        children.extend(self._build_plane_nodes())
         if self.options.include_keepouts:
             children.extend(cutout_keepouts)
             # Board-level keepouts (tRestrict, bRestrict, vRestrict, mechanical holes).
@@ -638,6 +745,9 @@ class DsnExporter:
                 for poly in sig.polygons:
                     if poly.layer not in self.layer_num_to_name:
                         continue
+                    # Dedicated inner power planes are exported via (plane ...) in (structure).
+                    if poly.layer in self.power_planes:
+                        continue
                     pts = _polygon_to_points(poly, self.options.max_chord_error_mm)
                     if len(pts) < 3:
                         continue
@@ -673,23 +783,30 @@ class DsnExporter:
 
     def export(self) -> DsnExportResult:
         """Generate the complete Specctra DSN document and export metadata."""
-        # 1. Pre-register default via and net-class vias so structure knows all via names.
+        # 1. Resolve board outline first so inner-plane area ratios can be computed.
+        boundary_node, cutout_keepouts = self._build_boundary_nodes()
+        board_area_mm2 = polygon_area(self._outer_boundary_pts)
+        self.power_planes = self._detect_power_planes(board_area_mm2)
+
+        # 2. Pre-register default via and net-class vias so structure knows all via names.
         default_via = self._register_via_padstack(self.board.design_rules.min_drill_mm)
         class_vias: dict[int, str] = {}
         for cls_num, cls in self.board.classes.items():
             if cls.drill_mm > 0:
                 class_vias[cls_num] = self._register_via_padstack(cls.drill_mm)
 
-        # 2. Build placement, images, wiring, network (this populates all padstacks).
+        # 3. Build placement, images, wiring, network (this populates all padstacks).
         placement_node, image_nodes = self._build_placement_and_images()
         wiring_node = self._build_wiring()
         network_node = self._build_network(default_via, class_vias)
 
-        # 3. Now build structure with the full list of registered via padstacks.
+        # 4. Build structure with layers, power planes, keepouts, vias, and rules.
         all_via_names = list(self._via_padstacks.keys())
-        structure_node = self._build_structure(default_via, all_via_names)
+        structure_node = self._build_structure(
+            boundary_node, cutout_keepouts, default_via, all_via_names
+        )
 
-        # 4. Assemble library section (all images followed by all deduplicated padstacks).
+        # 5. Assemble library section (all images followed by all deduplicated padstacks).
         padstack_nodes = [entry[1] for entry in self._padstacks.values()]
         library_node: list[object] = ["library", *image_nodes, *padstack_nodes]
 
@@ -721,6 +838,7 @@ class DsnExporter:
             layer_num_to_name=dict(self.layer_num_to_name),
             layer_name_to_num=dict(self.layer_name_to_num),
             via_padstacks=dict(self._via_padstacks),
+            power_planes=dict(self.power_planes),
             warnings=list(self.warnings),
         )
 

@@ -50,7 +50,7 @@ src/eagle6_freerouting/
 ## 3. Specctra DSN Export Contract (`dsn_exporter.py`)
 
 - **Units & Resolution:** Emits `(resolution mm 100000)` and `(unit mm)` to match CadSoft EAGLE v6's 10 nm internal grid with zero rounding drift.
-- **Layer Stackup:** Extracts active copper layer numbers (`1..16`) from `<designrules><param name="layerSetup">`. Layer `1` maps to `Top`, Layer `16` maps to `Bottom`, and inner layers `2..15` map to sanitized EAGLE layer names (falling back to `Route<n>`).
+- **Layer Stackup & Inner Power Planes:** Extracts active copper layer numbers (`1..16`) from `<designrules><param name="layerSetup">`. Layer `1` maps to `Top`, Layer `16` maps to `Bottom`, and inner layers `2..15` map to sanitized EAGLE layer names (falling back to `Route<n>`). Dedicated single-net inner pours covering `>= 50%` of board outline area (or explicitly set via `--power-layer NUM=NET`) are exported as `(layer <name> (type power) (use_net "<net>"))` with `(plane "<net>" (polygon ...))` inside `(structure ...)` rather than `(wire (poly ...))` obstacles (`--signal-layer NUM` / `--no-auto-planes` opt out).
 - **Board Outline & Cutouts:** Chains Layer 20 (`Dimension`) straight and curved (`curve`) wires into closed polygon loops (`max_chord_error_mm=0.05`). The largest-area loop becomes `(boundary (path pcb 0 ...))`; secondary closed loops become `(keepout (polygon signal 0 ...))`. Falls back to a padded bounding box with a warning if no closed outline exists.
 - **Keepouts:**
   - Layer 41 (`tRestrict`) → `(wire_keepout ... Top ...)`
@@ -103,9 +103,9 @@ src/eagle6_freerouting/
 
 | Subcommand | Required Args | Key Options |
 | :--- | :--- | :--- |
-| `export-dsn` | `board` `-o/--output` | `--dru`, `--ripup-all`, `--no-keepouts`, `--no-polygons`, `--json` |
-| `ses-to-scr` | `ses` `-o/--output` | `--brd`, `--ripup-all`, `--json` |
-| `route` | `board` `-o/--output` | `--dru`, `--max-passes`, `--threads`, `--timeout`, `--strategy`, `--selection`, `--rules`, `--freerouting-bin`, `--freerouting-jar`, `--java-bin`, `--ripup-all`, `--no-keepouts`, `--no-polygons`, `--keep-artifacts`, `--json` |
+| `export-dsn` | `board` | `-o/--output` (default `<board_dir>/freerouting/<stem>.dsn`), `--dru`, `--ripup-all`, `--no-keepouts`, `--no-polygons`, `--no-auto-planes`, `--power-layer`, `--signal-layer`, `--json` |
+| `ses-to-scr` | `ses` | `-o/--output`, `--brd`, `--ripup-all`, `--json` |
+| `route` | `board` | `-o/--output` (default `<board_dir>/freerouting/<stem>_routed.scr`), `--dru`, `--max-passes`, `--threads`, `--timeout`, `--strategy`, `--selection`, `--rules`, `--freerouting-bin`, `--freerouting-jar`, `--java-bin`, `--ripup-all`, `--no-keepouts`, `--no-polygons`, `--no-auto-planes`, `--power-layer`, `--signal-layer`, `--keep-artifacts`, `--no-keep-artifacts`, `--json` |
 
 - **Exit Codes:** `0` = success, `1` = runtime/parse/routing error (message written to `stderr`), `2` = CLI argument error.
 - **JSON Output (`--json`):** Emits a single structured JSON object to `stdout` containing command metadata, output path, timing/routing counts, emitted/skipped wire & via counts, and warnings.
