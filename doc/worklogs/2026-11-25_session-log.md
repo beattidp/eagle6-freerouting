@@ -87,3 +87,13 @@
     - Re-ran `Anz-memonly-adp.brd` into `~/hdw/Anz-memonly-adp/freerouting/` and validated via `eagle6-mcp` `validate_edit_script` (`drc_delta: errors 0 -> 0`, `warnings 137 -> 79`, **zero** signal traces on Layer 2 `Gnd` or Layer 3 `Supply`).
     - Confirmed two physical board-design causes for the 79 remaining airwires on `Anz-memonly-adp.brd`: (1) `U4` and `U5` (`TSOP-II-44`, both Top side) overlap at `(61.00, 44.50)` vs `(60.50, 43.50)` causing 42 pin-to-pin collisions; (2) `U6`/`U7`/`U8` (`TFBGA48-0.75-9X11MM`, 0.75 mm pitch) cannot be fanned out with DRU `0.7644 mm` vias.
     - Updated `doc/user-guide.md`, `doc/specification.md`, and `STATE.md`.
+
+## 2026-11-25 12:20–13:04 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Analyzed `~/hdw/Anz-memonly-adp-6MB/Anz-memonly-adp.brd` (65 signals, 233 airwires, 4-layer `(1+2*3+16)` with three 0.75 mm-pitch `TFBGA48-0.75-9X11MM` BGAs `U6`–`U8`, `SSOP-16(DB)`, `TSOP-II-44`).
+  - Computed exact geometric DRU bounds (0.30 mm inter-pad gap → `0.10 mm` trace / `0.09 mm` clearance; 0.611 mm BGA diagonal → `0.20 mm` drill / `0.40 mm` mechanical dogbone via, confirming no blind/buried vias required) and wrote `~/hdw/Anz-memonly-adp-6MB/freerouting/bga-075mm-4mil.dru`.
+  - Slated `eagle6-freerouting suggest-dru` into Milestone 2.2 of `doc/plans/2026-11-25_phase2-plan.md`.
+  - Routed `Anz-memonly-adp-6MB` with `bga-075mm-4mil.dru` (1 fanout pass + 5 autoroute passes, optimizer disabled, 7m 51s): 0 pre-existing collisions, 235 → 92 unrouted (**0 violations**), 536 wire polylines (`0.1000 mm`), 155 vias (`0.2000 mm` drill / `0.4000 mm` pad) strictly on Layers 1 and 16.
+  - Added `--dru` flag to `eagle6-freerouting ses-to-scr` in `src/eagle6_freerouting/cli.py` so external DRU `msWidth` overrides are respected during standalone `.ses` → `.scr` clamping.

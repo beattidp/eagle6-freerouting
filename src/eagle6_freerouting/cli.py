@@ -90,7 +90,7 @@ def _cmd_export_dsn(args: argparse.Namespace) -> int:
 
 
 def _cmd_ses_to_scr(args: argparse.Namespace) -> int:
-    board = parse_board(args.brd) if args.brd else None
+    board = parse_board(args.brd, dru_path=args.dru) if args.brd else None
     default_drill = board.design_rules.min_drill_mm if board else 0.6096
     layer_name_to_num = build_layer_maps(board)[2] if board else None
     session = parse_ses_file(
@@ -322,6 +322,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_ses.add_argument(
         "--brd",
         help="Original EAGLE .brd file (enables layer mapping, delta filter, and msWidth clamp)",
+    )
+    p_ses.add_argument(
+        "--dru",
+        help="Optional external .dru file overriding board design rules (for msWidth clamping)",
     )
     p_ses.add_argument(
         "--ripup-all",

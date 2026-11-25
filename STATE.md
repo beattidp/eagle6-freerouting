@@ -1,5 +1,5 @@
 # Project State & Session Handoff
-*Last Updated: 2026-11-25 11:43 MST (-07:00)*
+*Last Updated: 2026-11-25 13:04 MST (-07:00)*
 
 ## 🎯 Current Goal
 - Build **`eagle6-freerouting`**, a standalone Linux tool (and optional MCP/CLI bridge) that routes CadSoft EAGLE v6.6.0 boards using the external **FreeRouting** autorouter via **Specctra DSN (`.dsn`) / Session (`.ses`)** files, emitting reviewable EAGLE `.scr` trace/via scripts.
@@ -23,13 +23,14 @@
 - Diagnosed `Anz-memonly-adp.brd` and drafted Phase 2 Plan in `doc/plans/2026-11-25_phase2-plan.md` (`35cc4f5`).
 - Completed **Milestone 2.1**: implemented inner-plane polygon awareness (`(type power)` + `(plane ...)` in `dsn_exporter.py` with `--power-layer`/`--signal-layer`/`--no-auto-planes`) and default per-board `<board_dir>/freerouting/` output folder + `_report.json` in `cli.py` (46 tests passing, 0 ruff issues).
 - Re-ran `Anz-memonly-adp.brd` into `~/hdw/Anz-memonly-adp/freerouting/` (0 DRC errors, Layers 2 & 3 planes kept 100% signal-free) and confirmed remaining 79 airwires stem from `U4`/`U5` TSOP-II-44 overlap (42 pin collisions) and `0.7644 mm` vias vs `0.75 mm`-pitch BGAs (`U6`–`U8`).
+- Analyzed `Anz-memonly-adp-6MB` (233 airwires, 0.75 mm-pitch TFBGA48 BGAs), authored `~/hdw/Anz-memonly-adp-6MB/freerouting/bga-075mm-4mil.dru`, routed 5 passes (**235 → 92 unrouted, 0 violations**, 536 polylines, 155 `0.20/0.40 mm` vias on Layers 1 & 16), added `--dru` to `ses-to-scr`, and slated `suggest-dru` into Milestone 2.2.
 - Sibling `eagle6-mcp` v0.2.0 (`v0.2.0-phase2`) is complete, pushed, and registered as an active Antigravity plugin (`customization://eagle6-mcp`).
 
 ## 🚧 In Progress / Blockers
-- Ready for Milestone 2.2 (`.rules` cost profiles & optimizer controls).
+- Ready for Milestone 2.2 (`suggest-dru`, `.rules` cost profiles, and `--fanout-passes` / `--no-optimize` controls).
 
 ## ⏭️ Exact Next Step
-1. Begin **Milestone 2.2**: implement `src/eagle6_freerouting/profiles.py` (built-in `.rules` cost profiles `default`, `low-via`, `dense-smd`, `2layer-hv`, auto-loading `<board_dir>/freerouting/<stem>.rules`, and `--no-optimize` preview flag) + unit tests.
+1. Begin **Milestone 2.2**: implement `src/eagle6_freerouting/dru_advisor.py` (`suggest-dru`), `src/eagle6_freerouting/profiles.py` (`.rules` cost profiles), and `--fanout-passes` / `--no-optimize` flags in `config.py`/`runner.py`/`cli.py`.
 
 ## 📂 Active Files (Do Not Scan Outside These First)
 - `STATE.md`
