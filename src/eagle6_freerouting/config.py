@@ -17,11 +17,15 @@ class RoutingConfig:
     freerouting_jar: Path | None = None
     java_bin: Path | None = None
     max_passes: int = 20
+    fanout_passes: int | None = None
+    no_fanout: bool = False
+    no_optimize: bool = False
     threads: int | None = None
     timeout_s: float = 300.0
     updating_strategy: str | None = None  # greedy | global | hybrid
     selection_strategy: str | None = None  # sequential | random | prioritized
     rules_file: Path | None = None
+    profile: str | None = None
     preserve_existing: bool = True
     include_keepouts: bool = True
     include_polygons: bool = True

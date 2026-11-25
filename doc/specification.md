@@ -103,9 +103,10 @@ src/eagle6_freerouting/
 
 | Subcommand | Required Args | Key Options |
 | :--- | :--- | :--- |
+| `suggest-dru` | `board` | `-o/--output` (default `<board_dir>/freerouting/<stem>_suggested.dru`), `--save-to-library NAME`, `--json` |
 | `export-dsn` | `board` | `-o/--output` (default `<board_dir>/freerouting/<stem>.dsn`), `--dru`, `--ripup-all`, `--no-keepouts`, `--no-polygons`, `--no-auto-planes`, `--power-layer`, `--signal-layer`, `--json` |
-| `ses-to-scr` | `ses` | `-o/--output`, `--brd`, `--ripup-all`, `--json` |
-| `route` | `board` | `-o/--output` (default `<board_dir>/freerouting/<stem>_routed.scr`), `--dru`, `--max-passes`, `--threads`, `--timeout`, `--strategy`, `--selection`, `--rules`, `--freerouting-bin`, `--freerouting-jar`, `--java-bin`, `--ripup-all`, `--no-keepouts`, `--no-polygons`, `--no-auto-planes`, `--power-layer`, `--signal-layer`, `--keep-artifacts`, `--no-keep-artifacts`, `--json` |
+| `ses-to-scr` | `ses` | `-o/--output`, `--brd`, `--dru`, `--ripup-all`, `--json` |
+| `route` | `board` | `-o/--output` (default `<board_dir>/freerouting/<stem>_routed.scr`), `--dru`, `--max-passes`, `--fanout-passes`, `--no-fanout`, `--no-optimize`, `--profile`, `--threads`, `--timeout`, `--strategy`, `--selection`, `--rules`, `--freerouting-bin`, `--freerouting-jar`, `--java-bin`, `--ripup-all`, `--no-keepouts`, `--no-polygons`, `--no-auto-planes`, `--power-layer`, `--signal-layer`, `--keep-artifacts`, `--no-keep-artifacts`, `--json` |
 
 - **Exit Codes:** `0` = success, `1` = runtime/parse/routing error (message written to `stderr`), `2` = CLI argument error.
 - **JSON Output (`--json`):** Emits a single structured JSON object to `stdout` containing command metadata, output path, timing/routing counts, emitted/skipped wire & via counts, and warnings.

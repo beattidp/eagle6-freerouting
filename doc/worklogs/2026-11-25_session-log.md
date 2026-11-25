@@ -104,3 +104,14 @@
 - **Summary of Actions:**
   - Verified user's CadSoft EAGLE v6.6.0-compliant `bga-075mm-4mil.dru` format: EAGLE `.dru` files reject `#` comment lines and instead store metadata in `description[en] = <b>...</b>\n<p>...` (inline HTML + literal `\n`), with validated DRU variants stored in `~/eagle6/dru/`.
   - Recorded this strict `.dru` formatting contract in Milestone 2.2 (`suggest-dru`) of `doc/plans/2026-11-25_phase2-plan.md` and committed the update.
+
+## 2026-11-25 13:41–13:45 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Completed **Milestone 2.2 (`suggest-dru`, `.rules` cost profiles, and fanout/optimizer controls)**:
+    - Implemented `src/eagle6_freerouting/dru_advisor.py` (`analyze_board_for_dru`, `format_eagle_dru`, 5 standard fab tiers from `standard-6mil` to `microvia-3mil`, BGA diagonal dogbone check, strict EAGLE v6.6.0 `.dru` format with `description[en]` and zero `#` comment lines).
+    - Implemented `src/eagle6_freerouting/profiles.py` (`PROFILES`: `default`, `low-via`, `dense-smd`, `2layer-hv`; `generate_rules_text` emitting valid FreeRouting `.rules` S-expressions with power planes marked `(active off)` and alternating H/V preferred directions).
+    - Wired `--fanout-passes`, `--no-fanout`, `--no-optimize`, `--profile`, auto-loading `<board_dir>/freerouting/<stem>.rules`, and `suggest-dru` (with `--save-to-library`) into `config.py`, `runner.py`, and `cli.py`.
+    - Added 10 unit/CLI tests across `tests/test_dru_advisor.py` and `tests/test_profiles.py` (**56 passed**, 0 ruff issues).
+    - Updated `doc/user-guide.md`, `doc/specification.md`, and `STATE.md`.

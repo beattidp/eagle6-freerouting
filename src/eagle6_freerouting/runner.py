@@ -52,6 +52,12 @@ def build_command(
 
     if config.max_passes > 0:
         cmd.extend(["-mp", str(config.max_passes)])
+    if config.no_fanout:
+        cmd.append("--router.fanout.enabled=false")
+    elif config.fanout_passes is not None and config.fanout_passes >= 0:
+        cmd.append(f"--router.fanout.max_passes={config.fanout_passes}")
+    if config.no_optimize:
+        cmd.append("--router.optimizer.enabled=false")
     if config.threads is not None and config.threads > 0:
         cmd.extend(["-mt", str(config.threads)])
     if config.updating_strategy:

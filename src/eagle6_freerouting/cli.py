@@ -21,7 +21,9 @@ from eagle6_freerouting.brd_parser import (
     parse_board,
 )
 from eagle6_freerouting.config import BackendNotFoundError, RoutingConfig
+from eagle6_freerouting.dru_advisor import analyze_board_for_dru
 from eagle6_freerouting.dsn_exporter import DsnExportOptions, build_layer_maps, export_dsn
+from eagle6_freerouting.profiles import PROFILES, generate_rules_text
 from eagle6_freerouting.runner import FreeRoutingError, run_freerouting
 from eagle6_freerouting.scr_emitter import ScrEmitOptions, emit_scr
 from eagle6_freerouting.ses_parser import SesParseError, parse_ses_file
@@ -134,37 +136,71 @@ def _cmd_ses_to_scr(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_suggest_dru(args: argparse.Namespace) -> int:
+    board = parse_board(args.board)
+    rec = analyze_board_for_dru(board)
+
+    stem = Path(args.board).stem
+    out_path = (
+        Path(args.output)
+        if args.output
+        else _default_freerouting_dir(args.board) / f"{stem}_suggested.dru"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(rec.recommended_dru_text, encoding="utf-8")
+
+    library_saved: str | None = None
+    if args.save_to_library:
+        dru_lib_dir = Path.home() / "eagle6" / "dru"
+        dru_lib_dir.mkdir(parents=True, exist_ok=True)
+        lib_name = (
+            args.save_to_library
+            if args.save_to_library.endswith(".dru")
+            else f"{args.save_to_library}.dru"
+        )
+        lib_path = dru_lib_dir / lib_name
+        lib_path.write_text(rec.recommended_dru_text, encoding="utf-8")
+        library_saved = str(lib_path)
+
+    summary = {
+        "command": "suggest-dru",
+        "board": str(args.board),
+        "dru_path": str(out_path),
+        "library_path": library_saved,
+        "tier": rec.tier.name,
+        "layer_setup": rec.layer_setup,
+        "trace_mm": rec.tier.trace_mm,
+        "clearance_mm": rec.tier.clearance_mm,
+        "via_drill_mm": rec.tier.via_drill_mm,
+        "via_diameter_mm": round(rec.tier.via_diameter_mm, 4),
+        "limiting_package": rec.limiting_package,
+        "min_pad_gap_mm": round(rec.min_pad_gap_mm, 4) if rec.min_pad_gap_mm is not None else None,
+        "min_bga_diag_gap_mm": (
+            round(rec.min_bga_diag_gap_mm, 4) if rec.min_bga_diag_gap_mm is not None else None
+        ),
+        "bga_packages": rec.bga_packages,
+        "dogbone_fits": rec.dogbone_fits,
+        "notes": rec.notes,
+    }
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(
+            f"Suggested DRU ({rec.tier.name}): {out_path}\n"
+            f"  trace={rec.tier.trace_mm:.4f}mm, clearance={rec.tier.clearance_mm:.4f}mm, "
+            f"via={rec.tier.via_drill_mm:.2f}mm drill / {rec.tier.via_diameter_mm:.2f}mm pad"
+        )
+        if library_saved:
+            print(f"  saved copy to DRU library: {library_saved}")
+        for note in rec.notes:
+            print(f"  NOTE: {note}")
+    return 0
+
+
 def _cmd_route(args: argparse.Namespace) -> int:
     board = parse_board(args.board, dru_path=args.dru)
     power_layers = _parse_power_layer_args(args.power_layer)
     signal_layers = frozenset(args.signal_layer or [])
-    cfg = RoutingConfig(
-        freerouting_bin=Path(args.freerouting_bin) if args.freerouting_bin else None,
-        freerouting_jar=Path(args.freerouting_jar) if args.freerouting_jar else None,
-        java_bin=Path(args.java_bin) if args.java_bin else None,
-        max_passes=args.max_passes,
-        threads=args.threads,
-        timeout_s=args.timeout,
-        updating_strategy=args.strategy,
-        selection_strategy=args.selection,
-        rules_file=Path(args.rules) if args.rules else None,
-        preserve_existing=not args.ripup_all,
-        include_keepouts=not args.no_keepouts,
-        include_polygons=not args.no_polygons,
-        auto_detect_planes=not args.no_auto_planes,
-        power_layers=power_layers,
-        signal_layers=signal_layers,
-    )
-
-    dsn_opts = DsnExportOptions(
-        preserve_existing=cfg.preserve_existing,
-        include_keepouts=cfg.include_keepouts,
-        include_polygons=cfg.include_polygons,
-        auto_detect_planes=cfg.auto_detect_planes,
-        power_layers=cfg.power_layers,
-        signal_layers=cfg.signal_layers,
-    )
-    dsn_res = export_dsn(board, options=dsn_opts)
 
     stem = Path(args.board).stem
     out_path = (
@@ -173,6 +209,23 @@ def _cmd_route(args: argparse.Namespace) -> int:
         else _default_freerouting_dir(args.board) / f"{stem}_routed.scr"
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Resolve rules file: explicit --rules > generated --profile > auto-discovered <stem>.rules.
+    explicit_rules = Path(args.rules) if args.rules else None
+    auto_rules = _default_freerouting_dir(args.board) / f"{stem}.rules"
+    rules_path: Path | None = explicit_rules
+    if rules_path is None and not args.profile and auto_rules.is_file():
+        rules_path = auto_rules
+
+    dsn_opts = DsnExportOptions(
+        preserve_existing=not args.ripup_all,
+        include_keepouts=not args.no_keepouts,
+        include_polygons=not args.no_polygons,
+        auto_detect_planes=not args.no_auto_planes,
+        power_layers=power_layers,
+        signal_layers=signal_layers,
+    )
+    dsn_res = export_dsn(board, options=dsn_opts)
 
     # By default keep .dsn and .ses alongside the .scr (or in --keep-artifacts),
     # unless --no-keep-artifacts is requested.
@@ -184,13 +237,56 @@ def _cmd_route(args: argparse.Namespace) -> int:
     else:
         artifact_dir = out_path.parent
 
+    # Generate profile .rules file if --profile was requested without explicit --rules.
+    generated_rules_text: str | None = None
+    if rules_path is None and args.profile:
+        active_layers = sorted(dsn_res.layer_num_to_name.keys())
+        generated_rules_text = generate_rules_text(
+            board_name=Path(args.board).name,
+            active_layers=active_layers,
+            layer_num_to_name=dsn_res.layer_num_to_name,
+            power_planes=dsn_res.power_planes,
+            profile_name=args.profile,
+            fanout=not args.no_fanout,
+            postroute=not args.no_optimize,
+        )
+
+    def _make_cfg(effective_rules: Path | None) -> RoutingConfig:
+        return RoutingConfig(
+            freerouting_bin=Path(args.freerouting_bin) if args.freerouting_bin else None,
+            freerouting_jar=Path(args.freerouting_jar) if args.freerouting_jar else None,
+            java_bin=Path(args.java_bin) if args.java_bin else None,
+            max_passes=args.max_passes,
+            fanout_passes=args.fanout_passes,
+            no_fanout=args.no_fanout,
+            no_optimize=args.no_optimize,
+            threads=args.threads,
+            timeout_s=args.timeout,
+            updating_strategy=args.strategy,
+            selection_strategy=args.selection,
+            rules_file=effective_rules,
+            profile=args.profile,
+            preserve_existing=not args.ripup_all,
+            include_keepouts=not args.no_keepouts,
+            include_polygons=not args.no_polygons,
+            auto_detect_planes=not args.no_auto_planes,
+            power_layers=power_layers,
+            signal_layers=signal_layers,
+        )
+
     dsn_saved: str | None = None
     ses_saved: str | None = None
+    rules_used: str | None = str(rules_path) if rules_path else None
     if artifact_dir is not None:
         artifact_dir.mkdir(parents=True, exist_ok=True)
         dsn_path = artifact_dir / f"{stem}.dsn"
         ses_path = artifact_dir / f"{stem}.ses"
         dsn_path.write_text(dsn_res.dsn_text, encoding="utf-8")
+        if generated_rules_text is not None:
+            rules_path = artifact_dir / f"{stem}_{args.profile}.rules"
+            rules_path.write_text(generated_rules_text, encoding="utf-8")
+            rules_used = str(rules_path)
+        cfg = _make_cfg(rules_path)
         route_res = run_freerouting(dsn_path, ses_path, config=cfg)
         session = parse_ses_file(
             ses_path,
@@ -205,6 +301,11 @@ def _cmd_route(args: argparse.Namespace) -> int:
             dsn_path = Path(tmpdir) / f"{stem}.dsn"
             ses_path = Path(tmpdir) / f"{stem}.ses"
             dsn_path.write_text(dsn_res.dsn_text, encoding="utf-8")
+            if generated_rules_text is not None:
+                rules_path = Path(tmpdir) / f"{stem}_{args.profile}.rules"
+                rules_path.write_text(generated_rules_text, encoding="utf-8")
+                rules_used = f"<profile:{args.profile}>"
+            cfg = _make_cfg(rules_path)
             route_res = run_freerouting(dsn_path, ses_path, config=cfg)
             session = parse_ses_file(
                 ses_path,
@@ -233,6 +334,8 @@ def _cmd_route(args: argparse.Namespace) -> int:
         "report_path": str(report_path),
         "dsn_path": dsn_saved,
         "ses_path": ses_saved,
+        "rules_path": rules_used,
+        "profile": args.profile,
         "backend": route_res.backend_kind,
         "elapsed_s": round(route_res.elapsed_s, 3),
         "power_planes": {str(k): v for k, v in dsn_res.power_planes.items()},
@@ -335,6 +438,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_ses.add_argument("--json", action="store_true", help="Emit JSON summary to stdout")
     p_ses.set_defaults(func=_cmd_ses_to_scr)
 
+    # suggest-dru
+    p_dru = sub.add_parser(
+        "suggest-dru",
+        help="Analyze finest-pitch SMD/BGA packages and emit a compliant EAGLE v6 .dru",
+    )
+    p_dru.add_argument("board", help="Path to source EAGLE v6 .brd file (read-only)")
+    p_dru.add_argument(
+        "-o",
+        "--output",
+        help="Output .dru path (default: <board_dir>/freerouting/<stem>_suggested.dru)",
+    )
+    p_dru.add_argument(
+        "--save-to-library",
+        metavar="NAME",
+        help="Also save a copy into ~/eagle6/dru/<NAME>.dru for reuse in EAGLE GUI",
+    )
+    p_dru.add_argument("--json", action="store_true", help="Emit JSON summary to stdout")
+    p_dru.set_defaults(func=_cmd_suggest_dru)
+
     # route
     p_route = sub.add_parser("route", help="End-to-end .brd -> .dsn -> FreeRouting -> .ses -> .scr")
     p_route.add_argument("board", help="Path to source EAGLE v6 .brd file (read-only)")
@@ -349,6 +471,26 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=20,
         help="Maximum FreeRouting autorouter passes (default: 20)",
+    )
+    p_route.add_argument(
+        "--fanout-passes",
+        type=int,
+        help="Cap FreeRouting fanout passes (--router.fanout.max_passes)",
+    )
+    p_route.add_argument(
+        "--no-fanout",
+        action="store_true",
+        help="Disable FreeRouting fanout stage (--router.fanout.enabled=false)",
+    )
+    p_route.add_argument(
+        "--no-optimize",
+        action="store_true",
+        help="Disable post-route optimizer (--router.optimizer.enabled=false)",
+    )
+    p_route.add_argument(
+        "--profile",
+        choices=sorted(PROFILES),
+        help="Built-in FreeRouting .rules cost profile (default, low-via, dense-smd, 2layer-hv)",
     )
     p_route.add_argument("--threads", type=int, help="Optimizer thread count (-mt)")
     p_route.add_argument(

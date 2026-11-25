@@ -94,6 +94,13 @@ Because the script runs through EAGLE's command interpreter, the entire routing 
 
 ## 3. Standalone Subcommands
 
+### `suggest-dru`
+Analyze a board's finest-pitch SMD/BGA packages and emit a strictly CadSoft EAGLE v6.6.0-compliant `.dru` (no `#` comment lines; uses `description[en]` inline HTML):
+```bash
+eagle6-freerouting suggest-dru board.brd [--save-to-library bga-075mm-4mil] [--json]
+```
+Outputs to `<board_dir>/freerouting/<stem>_suggested.dru` by default (and optionally copies to `~/eagle6/dru/<name>.dru` via `--save-to-library`).
+
 ### `export-dsn`
 Export a Specctra `.dsn` file for manual inspection or interactive routing in the FreeRouting GUI:
 ```bash
