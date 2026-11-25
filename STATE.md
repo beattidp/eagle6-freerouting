@@ -1,5 +1,5 @@
 # Project State & Session Handoff
-*Last Updated: 2026-11-25 14:07 MST (-07:00)*
+*Last Updated: 2026-11-25 14:12 MST (-07:00)*
 
 ## 🎯 Current Goal
 - Build **`eagle6-freerouting`**, a standalone Linux tool (and optional MCP/CLI bridge) that routes CadSoft EAGLE v6.6.0 boards using the external **FreeRouting** autorouter via **Specctra DSN (`.dsn`) / Session (`.ses`)** files, emitting reviewable EAGLE `.scr` trace/via scripts.
@@ -25,19 +25,20 @@
 - Re-ran `Anz-memonly-adp.brd` into `~/hdw/Anz-memonly-adp/freerouting/` (0 DRC errors, Layers 2 & 3 planes kept 100% signal-free) and confirmed remaining 79 airwires stem from `U4`/`U5` TSOP-II-44 overlap (42 pin collisions) and `0.7644 mm` vias vs `0.75 mm`-pitch BGAs (`U6`–`U8`).
 - Analyzed `Anz-memonly-adp-6MB` (233 airwires, 0.75 mm-pitch TFBGA48 BGAs), authored `~/hdw/Anz-memonly-adp-6MB/freerouting/bga-075mm-4mil.dru`, routed 5 passes (**235 → 92 unrouted, 0 violations**, 536 polylines, 155 `0.20/0.40 mm` vias on Layers 1 & 16), added `--dru` to `ses-to-scr`, and slated `suggest-dru` into Milestone 2.2.
 - Completed **Milestone 2.2** (`6221c4f`): implemented `dru_advisor.py` (`suggest-dru`), `profiles.py` (`.rules` cost profiles), and `--fanout-passes`/`--no-fanout`/`--no-optimize` flags (56 tests passing).
-- Completed **Milestone 2.3**: created optional EAGLE v6.6.0 GUI launcher `ulp/freerouting_bridge.ulp` + `tests/test_ulp.py` (58 tests passing, 0 ruff issues) and documented ULP usage in `doc/user-guide.md`.
+- Completed **Milestone 2.3** (`80d9c11`): created optional EAGLE v6.6.0 GUI launcher `ulp/freerouting_bridge.ulp` + `tests/test_ulp.py`.
+- Completed **Milestone 2.4 (`v0.2.0-phase2`)**: bumped version to `0.2.0`, added optional `[mcp]` extra and decoupled `src/eagle6_freerouting/mcp_server.py` (`suggest_board_dru`, `export_board_dsn`, `route_board`, `convert_ses_to_scr`) + `tests/test_mcp_server.py` (**60 passed**, 0 ruff issues), wrote `doc/features/02_phase2-planes-dru-profiles-ulp-mcp.md`, updated `README.md` & `doc/specification.md`, and tagged `v0.2.0-phase2`.
 - Sibling `eagle6-mcp` v0.2.0 (`v0.2.0-phase2`) is complete, pushed, and registered as an active Antigravity plugin (`customization://eagle6-mcp`).
 
 ## 🚧 In Progress / Blockers
-- Ready for **Milestone 2.4** (final Phase 2 milestone: optional decoupled MCP server wrapper `eagle6_freerouting.mcp_server`).
+- **Phase 2 complete (`v0.2.0-phase2` tagged locally)**; awaiting user review of the commit log before pushing upstream.
 
 ## ⏭️ Exact Next Step
-1. Implement **Milestone 2.4**: add optional `[mcp]` extra in `pyproject.toml`, implement decoupled `src/eagle6_freerouting/mcp_server.py` (`suggest_board_dru`, `export_board_dsn`, `route_board`, `convert_ses_to_scr`), add unit tests, update docs, and tag `v0.2.0-phase2`.
+1. Review Phase 2 commit log (`git log --oneline --decorate`) and approve pushing `main` + `v0.2.0-phase2` upstream (or optionally install `pip install -e ".[mcp]"` and register `eagle6-freerouting-mcp` alongside `eagle6-mcp`).
 
 ## 📂 Active Files (Do Not Scan Outside These First)
 - `STATE.md`
-- `doc/plans/2026-11-25_phase2-plan.md`
-- `src/eagle6_freerouting/dsn_exporter.py`
-- `src/eagle6_freerouting/cli.py`
+- `README.md`
 - `doc/specification.md`
+- `doc/user-guide.md`
+- `doc/features/02_phase2-planes-dru-profiles-ulp-mcp.md`
 - `AGENTS.md`

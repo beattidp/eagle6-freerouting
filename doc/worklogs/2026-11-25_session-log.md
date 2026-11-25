@@ -124,3 +124,13 @@
     - Created `ulp/freerouting_bridge.ulp` (`#require 6.0000`, `getenv("HOME")` auto-discovery for `eagle6-freerouting` CLI and FreeRouting JAR, `dlgDialog` with cost profile selector, pass/fanout/optimizer/plane controls, inline **Suggest DRU** button, `~/eagle6/dru/` browser, and Undo-safe `exit("SCRIPT '...';")` execution).
     - Added static verification tests in `tests/test_ulp.py` (**58 passed**, 0 ruff issues).
     - Documented ULP installation and usage in `doc/user-guide.md` and updated `STATE.md`.
+
+## 2026-11-25 14:08–14:12 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Completed **Milestone 2.4 (Optional Decoupled MCP Wrapper & Phase 2 Release `v0.2.0-phase2`)**:
+    - Bumped version to `0.2.0` in `pyproject.toml` and `src/eagle6_freerouting/__init__.py`, added optional `[mcp]` dependency extra (`mcp>=2.3.0`) and `eagle6-freerouting-mcp` entry point.
+    - Implemented `src/eagle6_freerouting/mcp_server.py` (lazy-imports `mcp.server.mcpserver.MCPServer`, keeping core CLI/library 100% free of MCP dependencies; exposes `suggest_board_dru`, `export_board_dsn`, `route_board`, and `convert_ses_to_scr`).
+    - Added `tests/test_mcp_server.py` verifying all 4 tool handlers standalone without requiring `mcp` (**60 passed**, 0 ruff issues).
+    - Wrote `doc/features/02_phase2-planes-dru-profiles-ulp-mcp.md`, updated `README.md`, `doc/specification.md`, and `STATE.md`, committed Milestone 2.4, and tagged `v0.2.0-phase2`.

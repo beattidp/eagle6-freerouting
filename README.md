@@ -69,6 +69,7 @@ Then validate `routed.scr` on a staged copy (using `eagle6-mcp` `validate_edit_s
 - **User Guide:** [doc/user-guide.md](doc/user-guide.md)
 - **Technical Specification:** [doc/specification.md](doc/specification.md)
 - **Phase 1 Feature Reference:** [doc/features/01_phase1-router-bridge.md](doc/features/01_phase1-router-bridge.md)
+- **Phase 2 Feature Reference:** [doc/features/02_phase2-planes-dru-profiles-ulp-mcp.md](doc/features/02_phase2-planes-dru-profiles-ulp-mcp.md)
 - **Phase 1 Verification Walkthrough:** [doc/walkthroughs/2026-11-25_phase1-verification.md](doc/walkthroughs/2026-11-25_phase1-verification.md)
 
 ---

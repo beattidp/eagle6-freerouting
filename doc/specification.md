@@ -1,11 +1,11 @@
 # `eagle6-freerouting` — Technical Specification
 
 - **Package Name:** `eagle6-freerouting`
-- **Version:** `0.1.0` (`v0.1.0-phase1`)
+- **Version:** `0.2.0` (`v0.2.0-phase2`)
 - **Platform:** Linux (not tested or validated on Windows or macOS)
-- **Python:** `>=3.11` (runtime dependency: `lxml>=5.0`)
-- **Target CAD Software:** CadSoft EAGLE v6.6.0 XML `.brd` / `.dru` / `.scr`
-- **Target Autorouter:** FreeRouting v2.5.0+ (Specctra DSN / SES)
+- **Python:** `>=3.11` (runtime dependency: `lxml>=5.0`; optional `[mcp]` extra: `mcp>=2.3.0`)
+- **Target CAD Software:** CadSoft EAGLE v6.6.0 XML `.brd` / `.dru` / `.scr` (+ optional `.ulp`)
+- **Target Autorouter:** FreeRouting v2.5.0+ (Specctra DSN / SES / `.rules`)
 
 ---
 
@@ -14,6 +14,7 @@
 `eagle6-freerouting` is packaged as a standard `pyproject.toml` (`setuptools`) Python distribution:
 
 - **Console script entry point:** `eagle6-freerouting` → `eagle6_freerouting.cli:main`
+- **Optional MCP entry point:** `eagle6-freerouting-mcp` → `eagle6_freerouting.mcp_server:main` (requires `pip install -e ".[mcp]"`)
 - **Module entry point:** `python -m eagle6_freerouting` → `eagle6_freerouting.__main__`
 - **Tracked dependencies:** `requirements.txt` (generated via `pip freeze --exclude-editable | sed 's/==/>=/' > requirements.txt`) and `pyproject.toml`.
 
@@ -23,16 +24,21 @@
 src/eagle6_freerouting/
 ├── __init__.py       # Package version (__version__)
 ├── __main__.py       # `python -m eagle6_freerouting` entry point
-├── cli.py            # Argument parser & subcommands (export-dsn, ses-to-scr, route)
+├── cli.py            # Argument parser & subcommands (suggest-dru, export-dsn, ses-to-scr, route)
 ├── config.py         # RoutingConfig, ResolvedBackend, binary/JAR/Java discovery
 ├── models.py         # Millimeter-normalized EAGLE v6 PCB domain dataclasses
 ├── geometry.py       # EAGLE rotation/mirror transforms, arc discretization, outline chaining, restring math
 ├── brd_parser.py     # XXE-safe lxml .brd / .dru parser & legacy pre-v6 binary detector
 ├── sexpr.py          # Iterative Specctra S-expression tokenizer, parser & formatter
-├── dsn_exporter.py   # Board -> Specctra .dsn serializer (DsnExporter, build_layer_maps)
+├── dru_advisor.py    # Finest-pitch SMD/BGA geometry analyzer & EAGLE v6 .dru generator
+├── profiles.py       # Built-in FreeRouting .rules cost profiles (default, low-via, dense-smd, 2layer-hv)
+├── dsn_exporter.py   # Board -> Specctra .dsn serializer with inner power-plane detection
 ├── runner.py         # Headless FreeRouting subprocess runner, log parser & failure diagnostics
 ├── ses_parser.py     # Specctra .ses parser normalized to mm (parse_ses_file, parse_ses_text)
-└── scr_emitter.py    # EAGLE v6.6.0 .scr generator with delta deduplication & msWidth clamping
+├── scr_emitter.py    # EAGLE v6.6.0 .scr generator with delta deduplication & msWidth clamping
+└── mcp_server.py     # Optional decoupled stdio MCP wrapper (4 tools; lazy-imports mcp)
+ulp/
+└── freerouting_bridge.ulp  # Optional CadSoft EAGLE v6.6.0 Board Editor GUI launcher
 ```
 
 ---

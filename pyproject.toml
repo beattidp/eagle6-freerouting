@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eagle6-freerouting"
-version = "0.1.0"
+version = "0.2.0"
 description = "Standalone Linux Specctra DSN/SES bridge connecting CadSoft EAGLE v6.6.0 boards to FreeRouting"
 requires-python = ">=3.11"
 dependencies = [
@@ -12,6 +12,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+mcp = [
+    "mcp>=2.3.0",
+]
 dev = [
     "pytest>=8.0",
     "ruff>=0.4",
@@ -19,6 +22,7 @@ dev = [
 
 [project.scripts]
 eagle6-freerouting = "eagle6_freerouting.cli:main"
+eagle6-freerouting-mcp = "eagle6_freerouting.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
