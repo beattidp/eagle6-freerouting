@@ -1,0 +1,12 @@
+/test1/
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.agents/mcp_config.json
+
+# Temporary routing artifacts
+*.dsn
+*.ses
+*.scr.tmp
