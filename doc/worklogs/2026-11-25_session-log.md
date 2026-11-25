@@ -34,3 +34,15 @@
   - **Upstream FreeRouting v2.5.0 Findings Logged:**
     1. `freerouting-cli` v2.5.0 (GraalVM Native Image) crashes with `UnsupportedFeatureError: SerializationConstructorAccessor class not found for app.freerouting.board.model.items.ObstacleArea` whenever a `.dsn` contains keepouts (`keepout`/`wire_keepout`/`via_keepout`), hanging until timeout. Boards without keepouts route to 100% completion in ~0.11s.
     2. `freerouting-2.5.0.jar` requires **Java 25** (class file version 69.0); current workstation has OpenJDK 21 (class file version 65.0).
+
+## 2026-11-25 02:25–02:30 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Completed **Milestone 1.3**:
+    - Implemented `src/eagle6_freerouting/config.py` (`RoutingConfig`, `ResolvedBackend`, binary/JAR/Java resolution with explicit `--freerouting-jar` fallback override and `~/.local/share/freerouting/freerouting*.jar` auto-discovery).
+    - Implemented `src/eagle6_freerouting/runner.py` (headless subprocess runner with timeout enforcement, routing score log parsing, and actionable diagnostics for Java `UnsupportedClassVersionError` and GraalVM `ObstacleArea` failures).
+    - Implemented `src/eagle6_freerouting/ses_parser.py` (Specctra `.ses` parser with exact `mm`/`um`/`mil`/`inch` scaling and `library_out` via padstack resolution).
+    - Implemented `src/eagle6_freerouting/scr_emitter.py` (EAGLE v6.6.0 `.scr` emitter with `GRID MM;`, `SET WIRE_BEND 2;`, drill-grouped `VIA`, layer-grouped `WIRE`, single-quoted signals, delta deduplication of pre-existing segments/vias, and `RATSNEST;`).
+    - Implemented `src/eagle6_freerouting/cli.py` and `__main__.py` (`export-dsn`, `ses-to-scr`, `route`).
+    - Added 13 unit/CLI tests across `tests/test_runner.py`, `tests/test_ses_parser.py`, and `tests/test_scr_emitter.py` (total **41 passed**, 0 ruff issues).
