@@ -117,3 +117,21 @@ ulp/
 
 - **Exit Codes:** `0` = success, `1` = runtime/parse/routing error (message written to `stderr`), `2` = CLI argument error.
 - **JSON Output (`--json`):** Emits a single structured JSON object to `stdout` containing command metadata, output path, timing/routing counts, emitted/skipped wire & via counts, and warnings.
+
+---
+
+## 7. Optional MCP Server Contract (`mcp_server.py`)
+
+- **Transport:** `stdio` (JSON-RPC 2.0 via `mcp.server.mcpserver.MCPServer`, lazy-imported only when `create_server()` / `eagle6-freerouting-mcp` is invoked).
+- **Decoupling Invariant:** Core modules (`brd_parser`, `dsn_exporter`, `runner`, `ses_parser`, `scr_emitter`, `dru_advisor`, `profiles`, `cli`) never import `mcp`.
+- **Exposed Tools (4):**
+
+| Tool | Key Parameters | Returns |
+| :--- | :--- | :--- |
+| `suggest_board_dru` | `brd_path`, `output_path?`, `save_to_library?` | Selected fab tier, trace/clearance/via mm, BGA dogbone status, written `.dru` path(s) |
+| `export_board_dsn` | `brd_path`, `output_path?`, `dru_path?`, `ripup_all`, `no_keepouts`, `no_polygons`, `auto_detect_planes`, `power_layers?`, `signal_layers?` | Written `.dsn` path, byte count, layers, detected power planes, warnings |
+| `route_board` | `brd_path`, `output_path?`, `dru_path?`, `profile?`, `rules_path?`, `max_passes`, `fanout_passes?`, `no_fanout`, `no_optimize`, `timeout_s`, `ripup_all`, `keep_artifacts`, backend overrides | `scr_path`, `report_path`, `dsn_path`, `ses_path`, `rules_path`, `power_planes`, `unrouted_count`, `violation_count`, emitted/skipped counts |
+| `convert_ses_to_scr` | `ses_path`, `output_path?`, `brd_path?`, `dru_path?`, `ripup_all` | Written `.scr` path, emitted/skipped wire & via counts, warnings |
+
+- **Interoperability with `eagle6-mcp`:** `route_board` emits `scr_path` in `<board_dir>/freerouting/`, which agents pass directly to `eagle6-mcp`'s `validate_edit_script` and `run_drc` for staged CadSoft EAGLE v6.6.0 verification.
+

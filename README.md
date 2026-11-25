@@ -64,6 +64,38 @@ Then validate `routed.scr` on a staged copy (using `eagle6-mcp` `validate_edit_s
 
 ---
 
+## Optional MCP Integration with `eagle6-mcp`
+
+`eagle6-freerouting` and sibling **[`eagle6-mcp`](https://github.com/beattidp/eagle6-mcp)** are designed as two separate, composable MCP servers with zero code coupling. Together, they provide a complete schematic-to-routed-PCB-to-Gerber workflow in **any** new hardware project folder:
+
+- **`eagle6-mcp`** handles inspection, `.sch` ↔ `.brd` consistency, staged `.scr` dry-runs (`validate_edit_script`), DRC/ERC, visual PNG renders, and CAM/BOM exports.
+- **`eagle6-freerouting-mcp`** handles DRU sizing (`suggest_board_dru`), Specctra `.dsn` export (`export_board_dsn`), headless FreeRouting (`route_board`), and `.ses` → `.scr` conversion (`convert_ses_to_scr`).
+
+To enable the optional MCP server:
+
+```bash
+pip install -e ".[mcp]"
+```
+
+Then register `eagle6-freerouting` alongside `eagle6` in `~/.gemini/config/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "eagle6-freerouting": {
+      "command": "/home/<username>/.pyenv/versions/3.13.1/envs/eagle6-freerouting/bin/eagle6-freerouting-mcp",
+      "env": {
+        "FREEROUTING_JAR": "/home/<username>/.local/share/freerouting/freerouting-2.5.0-java21.jar"
+      }
+    }
+  }
+}
+```
+
+See [doc/user-guide.md](doc/user-guide.md#5-mcp-integration-with-eagle6-mcp) for the full chained workflow and environment variables.
+
+---
+
 ## Documentation
 
 - **User Guide:** [doc/user-guide.md](doc/user-guide.md)

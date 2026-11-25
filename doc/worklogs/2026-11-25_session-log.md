@@ -142,3 +142,10 @@
   - Investigated 90° BGA ball exits on `Anz-memonly-adp-6MB`: discovered `TFBGA48-0.75-9X11MM` pads have `roundness=100` (circular balls), which `dsn_exporter.py` previously exported as square `(rect ...)` pads—reducing BGA diagonal clearance from `0.611 mm` to `0.424 mm` and blocking 45° dogbone exits.
   - Fixed `dsn_exporter.py` to export `roundness == 100` square SMDs as `(circle <layer> <diam>)` and obround SMDs as `(path ...)`, and to always emit `(snap_angle fortyfive_degree)` inside `(structure ...)`.
   - Added regression test `test_export_dsn_round_bga_smd_and_snap_angle` in `tests/test_dsn_exporter.py` (**61 passed**, 0 ruff issues), updated `doc/specification.md`, and committed the fix.
+
+## 2026-11-25 14:31–14:39 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Documented the decoupled MCP integration between `eagle6-freerouting-mcp` and sibling `eagle6-mcp` across `README.md`, `doc/user-guide.md` (Section 5: responsibilities, 6-step chained agent workflow, `mcp_config.json` setup, `FREEROUTING_*` env vars), and `doc/specification.md` (Section 7: 4-tool MCP server contract), aligned with `../EAGLE-6-MCP/README.md` conventions.
+  - Committed the documentation updates.

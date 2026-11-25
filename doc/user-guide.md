@@ -141,7 +141,56 @@ The dialog lets you:
 
 ---
 
-## 5. Troubleshooting
+## 5. MCP Integration with `eagle6-mcp`
+
+`eagle6-freerouting` and sibling **[`eagle6-mcp`](https://github.com/beattidp/eagle6-mcp)** are separate, decoupled MCP servers that interoperate cleanly through shared files (`.brd`, `.dru`, `.scr`) and structured JSON responses.
+
+### Division of Responsibilities
+
+| Server | Role | Key Tools |
+| :--- | :--- | :--- |
+| **`eagle6-mcp`** | EAGLE v6.6.0 analysis, `xvfb-run` staging & dry-runs, DRC/ERC, PNG rendering, BOM/Pick-and-Place/Gerber CAM | `check_sch_brd_consistency`, `get_board_routing_status`, `get_design_rules`, `validate_edit_script`, `run_drc`, `render_board`, `render_drc_region` |
+| **`eagle6-freerouting-mcp`** | DRU sizing, Specctra DSN/SES translation, headless FreeRouting execution | `suggest_board_dru`, `export_board_dsn`, `route_board`, `convert_ses_to_scr` |
+
+### Chained Agent Workflow
+When both MCP servers/plugins are active in a new hardware project, an AI assistant can run the full loop without ever mutating `.brd`/`.sch` XML directly:
+1. **Pre-route audit (`eagle6-mcp`):** `check_sch_brd_consistency` + `get_board_routing_status(unrouted_only=True)` + `get_design_rules`.
+2. **DRU sizing (`eagle6-freerouting-mcp`):** `suggest_board_dru(brd_path)` computes the widest manufacturable trace/clearance/via tier for fine-pitch SMDs/BGAs and writes `<board_dir>/freerouting/<stem>_suggested.dru`.
+3. **Autorouting (`eagle6-freerouting-mcp`):** `route_board(brd_path, dru_path=..., profile=...)` writes `<board_dir>/freerouting/<stem>_routed.scr` + `_report.json` and returns `scr_path` and routing stats.
+4. **Staged verification (`eagle6-mcp`):** `validate_edit_script(project_path=brd_path, script_content=...)` executes the `.scr` inside real CadSoft EAGLE v6.6.0 under `xvfb-run` on an isolated copy, returning exact `drc_delta` and `erc_delta`.
+5. **Visual QA (`eagle6-mcp`):** `run_drc(render_overlay=True)` and `render_board` / `render_drc_region`.
+6. **Human-in-the-loop apply:** Execute `SCRIPT '<scr_path>';` inside EAGLE GUI with full Undo support.
+
+### Installing & Registering `eagle6-freerouting-mcp`
+1. Install the optional `[mcp]` extra in the `eagle6-freerouting` virtualenv:
+   ```bash
+   pip install -e ".[mcp]"
+   ```
+2. Register `eagle6-freerouting` alongside `eagle6` in `~/.gemini/config/mcp_config.json` (or package it as a global Antigravity plugin):
+   ```json
+   {
+     "mcpServers": {
+       "eagle6-freerouting": {
+         "command": "/home/<username>/.pyenv/versions/3.13.1/envs/eagle6-freerouting/bin/eagle6-freerouting-mcp",
+         "env": {
+           "FREEROUTING_JAR": "/home/<username>/.local/share/freerouting/freerouting-2.5.0-java21.jar"
+         }
+       }
+     }
+   }
+   ```
+
+### Environment Variables
+
+| Variable | Description |
+| :--- | :--- |
+| `FREEROUTING_BIN` | Explicit path to native `freerouting-cli` executable |
+| `FREEROUTING_JAR` | Explicit path to `freerouting*.jar` (forces JVM backend even if `freerouting-cli` is on `PATH`) |
+| `FREEROUTING_JAVA` | Explicit path to `java` executable (useful when running a side-by-side JDK 25 without changing `/etc/alternatives/java`) |
+
+---
+
+## 6. Troubleshooting
 
 | Symptom | Cause | Resolution |
 | :--- | :--- | :--- |
