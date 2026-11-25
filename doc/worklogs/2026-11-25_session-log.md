@@ -97,3 +97,10 @@
   - Slated `eagle6-freerouting suggest-dru` into Milestone 2.2 of `doc/plans/2026-11-25_phase2-plan.md`.
   - Routed `Anz-memonly-adp-6MB` with `bga-075mm-4mil.dru` (1 fanout pass + 5 autoroute passes, optimizer disabled, 7m 51s): 0 pre-existing collisions, 235 → 92 unrouted (**0 violations**), 536 wire polylines (`0.1000 mm`), 155 vias (`0.2000 mm` drill / `0.4000 mm` pad) strictly on Layers 1 and 16.
   - Added `--dru` flag to `eagle6-freerouting ses-to-scr` in `src/eagle6_freerouting/cli.py` so external DRU `msWidth` overrides are respected during standalone `.ses` → `.scr` clamping.
+
+## 2026-11-25 13:39–13:41 MST (-07:00)
+- **Agent:** Antigravity (Gemini)
+- **User:** `beattidp`
+- **Summary of Actions:**
+  - Verified user's CadSoft EAGLE v6.6.0-compliant `bga-075mm-4mil.dru` format: EAGLE `.dru` files reject `#` comment lines and instead store metadata in `description[en] = <b>...</b>\n<p>...` (inline HTML + literal `\n`), with validated DRU variants stored in `~/eagle6/dru/`.
+  - Recorded this strict `.dru` formatting contract in Milestone 2.2 (`suggest-dru`) of `doc/plans/2026-11-25_phase2-plan.md` and committed the update.
