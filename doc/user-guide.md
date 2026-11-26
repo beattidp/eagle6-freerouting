@@ -161,6 +161,10 @@ When both MCP servers/plugins are active in a new hardware project, an AI assist
 5. **Visual QA (`eagle6-mcp`):** `run_drc(render_overlay=True)` and `render_board` / `render_drc_region`.
 6. **Human-in-the-loop apply:** Execute `SCRIPT '<scr_path>';` inside EAGLE GUI with full Undo support.
 
+> **Operational Notes (MCP Timeouts & External DRU Alignment):**
+> - **Synchronous MCP call timeout:** Most MCP clients (including Antigravity) enforce a synchronous tool-call deadline (e.g., `180 s`). On dense fine-pitch or BGA boards (200+ airwires), a 20–25 pass FreeRouting run can take 5–10+ minutes. Use `route_board` with low pass counts (`max_passes=1..5`, `no_fanout=True`, `no_optimize=True`) for fast interactive MCP runs, and use the standalone CLI (`eagle6-freerouting route ... --timeout 900`) in a background task—or `export_board_dsn` → background FreeRouting → `convert_ses_to_scr`—for long multi-pass jobs.
+> - **External DRU vs. embedded board DRU:** When routing with an external `dru_path` / `--dru` (such as `suggest_board_dru`'s `4 mil` DRU) that is finer than the DRU currently embedded in the `.brd` file, `eagle6-mcp`'s `validate_edit_script` will evaluate DRC against the `.brd`'s existing embedded DRU and report width/drill/clearance deltas until you load the new `.dru` into the board (`DRC` → `Load...` in EAGLE GUI).
+
 ### Installing & Registering `eagle6-freerouting-mcp`
 1. Install the optional `[mcp]` extra in the `eagle6-freerouting` virtualenv:
    ```bash
@@ -198,4 +202,5 @@ When both MCP servers/plugins are active in a new hardware project, an AI assist
 | `UnsupportedFeatureError: ... ObstacleArea` / timeout on `freerouting-cli` | Upstream FreeRouting v2.5.0 GraalVM native-image serialization bug on keepouts | Switch to the JVM JAR backend via `--freerouting-jar` (recommended), or pass `--no-keepouts` only for non-keepout tests. |
 | `UnsupportedClassVersionError: class file version 69.0` | Upstream `freerouting-2.5.0.jar` requires Java 25, while `/usr/bin/java` is Java 21 | Pass `--java-bin` pointing to OpenJDK 25, or use a Java 21-compiled `freerouting-2.5.0-java21.jar` / `freerouting-2.1.0.jar`. |
 | FreeRouting reports many fake unrouted pins on `GND`/`VDD` | Copper pours excluded via `--no-polygons` | Omit `--no-polygons` (polygons are included by default in preserve-existing mode). |
-| Routing times out on dense boards | `--max-passes` too high for `--timeout` | Start with `--max-passes 5` to measure per-pass runtime, then scale `--timeout` and `--max-passes` accordingly. |
+| Routing times out on dense boards | `--max-passes` too high for `--timeout` (or exceeds an MCP client's 180 s tool-call deadline) | Start with `--max-passes 1..5 --no-fanout --no-optimize` to measure per-pass runtime; for multi-pass BGA runs (>3 min), run `eagle6-freerouting route` via CLI in a background task with `--timeout 900` instead of a synchronous MCP `route_board` call. |
+| Staged `validate_edit_script` reports many width/drill/clearance DRC errors after routing with `--dru` / `dru_path` | The `.brd` file still embeds an older/coarser DRU than the external `.dru` passed to FreeRouting | Load the suggested `.dru` into the board in EAGLE GUI (`DRC` → `Load...`), save the `.brd`, and re-run DRC. |

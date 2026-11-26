@@ -18,7 +18,9 @@ Use the `eagle6-freerouting` MCP server alongside `eagle6-mcp` to safely autorou
    - Built-in cost profiles (`profile`): `default`, `low-via`, `dense-smd`, `2layer-hv`.
    - Inner power-plane polygons are auto-detected by default (`auto_detect_planes=True`), or can be overridden via `power_layers` / `signal_layers`.
    - Outputs are written to `<board_dir>/freerouting/` (`<stem>.dsn`, `<stem>.ses`, `<stem>_routed.scr`, `<stem>_report.json`).
+   - **Timeout tip (dense/BGA boards):** Synchronous MCP calls time out at ~180 s. For dense BGA boards (>3 min for 20+ passes), either keep interactive `route_board` calls short (`max_passes=1..5`, `no_fanout=True`, `no_optimize=True`) or run `eagle6-freerouting route ... --timeout 900` via CLI in a background task.
 4. **Post-Route Staged Verification (`eagle6-mcp`):**
    - Dry-run the generated `<stem>_routed.scr` on a staged copy using `eagle6-mcp`'s `validate_edit_script`.
+   - Note: If FreeRouting used an external `dru_path` finer than the DRU currently embedded in the `.brd`, `validate_edit_script` will flag width/drill/clearance errors against the old embedded DRU until the user loads the new `.dru` in EAGLE GUI (`DRC` → `Load...`).
    - Run `run_drc(render_overlay=True)` and `render_board` to verify zero new DRC errors and inspect the routed layers visually.
    - Present the validated `.scr` path to the user to execute in EAGLE v6.6.0 GUI (`SCRIPT '<path>';`) with full Undo support.

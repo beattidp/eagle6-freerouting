@@ -134,4 +134,6 @@ ulp/
 | `convert_ses_to_scr` | `ses_path`, `output_path?`, `brd_path?`, `dru_path?`, `ripup_all` | Written `.scr` path, emitted/skipped wire & via counts, warnings |
 
 - **Interoperability with `eagle6-mcp`:** `route_board` emits `scr_path` in `<board_dir>/freerouting/`, which agents pass directly to `eagle6-mcp`'s `validate_edit_script` and `run_drc` for staged CadSoft EAGLE v6.6.0 verification.
+- **Synchronous MCP Execution Budget:** `route_board` executes FreeRouting synchronously. Because MCP hosts commonly enforce a ~180 s per-call timeout, multi-pass runs on dense BGA boards (>3 min) should use the standalone CLI (`eagle6-freerouting route ... --timeout 900`) in a background process or split the pipeline into `export_board_dsn` → background FreeRouting → `convert_ses_to_scr`, reserving `route_board` for small/medium boards or low-pass interactive previews (`max_passes <= 5`, `no_fanout=True`, `no_optimize=True`).
+- **External DRU vs. Embedded Board DRU:** Passing `dru_path` overrides FreeRouting's exported clearances/widths/drills without mutating the source `.brd`. Consequently, `eagle6-mcp`'s `validate_edit_script` evaluates DRC against the `.brd`'s currently embedded DRU until the user loads the new `.dru` in EAGLE GUI (`DRC` → `Load...`).
 
