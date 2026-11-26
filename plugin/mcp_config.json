@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "eagle6-freerouting": {
+      "command": "eagle6-freerouting-mcp"
+    }
+  }
+}

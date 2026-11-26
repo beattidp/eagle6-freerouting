@@ -77,7 +77,28 @@ To enable the optional MCP server:
 pip install -e ".[mcp]"
 ```
 
-Then register `eagle6-freerouting` alongside `eagle6` in `~/.gemini/config/mcp_config.json`:
+### Install as a Global Antigravity Plugin (Recommended)
+
+This repository includes a self-contained Antigravity plugin bundle in [`plugin/`](plugin/) (MCP server config, `eagle6-freerouting` workflow skill, safety rules, and custom `assets/logo.svg` icon).
+
+With your `eagle6-freerouting` virtualenv active, run:
+
+```bash
+python scripts/install_antigravity_plugin.py
+```
+
+This installs the bundle into `~/.gemini/config/plugins/eagle6-freerouting/`, resolves `mcp_config.json` to your active virtualenv's `eagle6-freerouting-mcp` binary, and auto-detects any FreeRouting JAR in `~/.local/share/freerouting/`. *(Use `--dry-run` to preview.)*
+
+If `eagle6-freerouting-mcp` is already on your global `PATH`, you can alternatively run:
+
+```bash
+agy plugin validate ./plugin
+agy plugin install ./plugin
+```
+
+### Manual MCP Registration
+
+Alternatively, register `eagle6-freerouting` in `~/.gemini/config/mcp_config.json`:
 
 ```json
 {

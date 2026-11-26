@@ -1,0 +1,13 @@
+{
+  "name": "eagle6-freerouting",
+  "displayName": "EAGLE v6 FreeRouting Autorouter Bridge",
+  "version": "0.2.0",
+  "description": "Autoroute CadSoft EAGLE v6.6.0 PCBs with FreeRouting via Specctra DSN/SES, generate EAGLE v6 DRU files, and emit human-reviewable .scr scripts for validation alongside eagle6-mcp.",
+  "logo": "assets/logo.svg",
+  "repository": "https://github.com/beattidp/eagle6-freerouting",
+  "suggestedPrompts": [
+    "Suggest a manufacturing DRU file for this EAGLE board based on its finest-pitch SMD/BGA packages",
+    "Autoroute this EAGLE .brd file with FreeRouting using the dense-smd profile and validate the resulting .scr via eagle6-mcp",
+    "Export this EAGLE board to Specctra .dsn with automatic inner power-plane detection"
+  ]
+}
