@@ -93,9 +93,9 @@ def test_emit_scr_formatting_and_quoting() -> None:
     assert "SET WIRE_BEND 2;" in res.script_text
     assert "CHANGE DRILL 0.6000;" in res.script_text
     assert "VIA 'N$1' 1.1080 round 1-16 (15.0000 20.0000);" in res.script_text
-    assert "LAYER 1;\nWIRE 'N$1' 0.2540 (10.0000 20.0000) (15.0000 20.0000);" in res.script_text
+    assert "LAYER 1;\nCHANGE WIDTH 0.2540;\nWIRE 'N$1' (10.0000 20.0000) (15.0000 20.0000);" in res.script_text
     expected_l16 = (
-        "LAYER 16;\nWIRE '+5V' 0.5080 (5.0000 5.0000) (8.0000 5.0000) (8.0000 9.0000);"
+        "LAYER 16;\nCHANGE WIDTH 0.5080;\nWIRE '+5V' (5.0000 5.0000) (8.0000 5.0000) (8.0000 9.0000);"
     )
     assert expected_l16 in res.script_text
     assert res.script_text.rstrip().endswith("RATSNEST;")
@@ -131,7 +131,7 @@ def test_emit_scr_delta_deduplicates_existing_routes(tmp_path: Path) -> None:
     assert res.skipped_existing_vias == 1
     assert res.emitted_wires == 2  # new GND extension + new SIG_A wire
     assert res.emitted_vias == 1  # only SIG_A via
-    assert "WIRE 'GND' 0.3000 (9.0500 10.0000) (12.0000 10.0000);" in res.script_text
+    assert "CHANGE WIDTH 0.3000;\nWIRE 'GND' (9.0500 10.0000) (12.0000 10.0000);" in res.script_text
     assert "(9.0500 15.0000)" not in res.script_text
 
 
@@ -155,7 +155,7 @@ def test_emit_scr_clamps_necked_down_widths_to_dru_min(tmp_path: Path) -> None:
         wires=[SesWire("SIG_A", "Top", 1, 0.115, ((0.0, 0.0), (5.0, 0.0)))],
     )
     res = emit_scr(session, board=board, options=ScrEmitOptions(clamp_min_width=True))
-    assert "WIRE 'SIG_A' 0.2540 (0.0000 0.0000) (5.0000 0.0000);" in res.script_text
+    assert "CHANGE WIDTH 0.2540;\nWIRE 'SIG_A' (0.0000 0.0000) (5.0000 0.0000);" in res.script_text
 
 
 def test_cli_ses_to_scr_maps_custom_4layer_names_from_brd(tmp_path: Path) -> None:
@@ -188,8 +188,9 @@ def test_cli_ses_to_scr_maps_custom_4layer_names_from_brd(tmp_path: Path) -> Non
     rc = main(["ses-to-scr", str(ses_file), "-o", str(out_scr), "--brd", str(brd_file)])
     assert rc == 0
     text = out_scr.read_text(encoding="utf-8")
-    assert "LAYER 2;\nWIRE 'SIG_A' 0.2540" in text
-    assert "LAYER 3;\nWIRE 'SIG_A' 0.2540" in text
+    assert "LAYER 2;\nCHANGE WIDTH 0.2540;\nWIRE 'SIG_A' (" in text
+    assert "LAYER 3;\nWIRE 'SIG_A' (" in text
+    assert text.count("CHANGE WIDTH 0.2540;") == 1
 
 
 def test_cli_default_per_board_output_folder(tmp_path: Path) -> None:

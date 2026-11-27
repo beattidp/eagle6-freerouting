@@ -231,7 +231,8 @@ def emit_scr(
                 f"{via.extent} ({_fmt_mm(via.x_mm)} {_fmt_mm(via.y_mm)});"
             )
 
-    # Emit traces grouped by copper layer to minimize LAYER switches.
+    # Emit traces grouped by (copper layer, effective width) to minimize LAYER
+    # and CHANGE WIDTH switches and avoid repeating the width on every WIRE line.
     min_width_mm = (
         board.design_rules.min_width_mm
         if (opts.clamp_min_width and board is not None)
@@ -239,19 +240,23 @@ def emit_scr(
     )
     if wires_to_emit:
         lines.append("# --- Traces ---")
-        sorted_wires = sorted(wires_to_emit, key=lambda w: (w.layer_num, w.net))
+        wires_with_width = [
+            (w, max(w.width_mm, min_width_mm)) for w in wires_to_emit
+        ]
+        wires_with_width.sort(key=lambda item: (item[0].layer_num, round(item[1], 4), item[0].net))
         current_layer: int | None = None
-        for wire in sorted_wires:
+        current_width: float | None = None
+        for wire, eff_width in wires_with_width:
             if wire.layer_num != current_layer:
                 lines.append(f"LAYER {wire.layer_num};")
                 current_layer = wire.layer_num
-            eff_width = max(wire.width_mm, min_width_mm)
+            if current_width is None or abs(eff_width - current_width) > 1e-4:
+                lines.append(f"CHANGE WIDTH {_fmt_mm(eff_width)};")
+                current_width = eff_width
             pts_str = " ".join(
                 f"({_fmt_mm(px)} {_fmt_mm(py)})" for px, py in wire.points_mm
             )
-            lines.append(
-                f"WIRE {_quote_signal(wire.net)} {_fmt_mm(eff_width)} {pts_str};"
-            )
+            lines.append(f"WIRE {_quote_signal(wire.net)} {pts_str};")
 
     lines.append("RATSNEST;")
     script_text = "\n".join(lines) + "\n"

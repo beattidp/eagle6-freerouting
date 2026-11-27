@@ -16,7 +16,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from eagle6_freerouting.models import Board, Package
+from eagle6_freerouting.geometry import parse_rotation
+from eagle6_freerouting.models import Board, Package, Smd
 
 
 @dataclass(frozen=True)
@@ -42,24 +43,31 @@ class FabTier:
 
 
 # Ordered from widest/cheapest to finest/most specialized.
+# Standard 2-layer and 4-layer tiers follow OSHPark-class fab minimums (10 mil drill).
 FAB_TIERS: tuple[FabTier, ...] = (
     FabTier(
         name="standard-6mil",
-        label="Standard 6 mil (0.152mm) trace/space, 0.30mm drill / 0.60mm via",
+        label="OSHPark 2-layer class: 6 mil (0.152mm) trace/space, 10 mil (0.254mm) drill / 20 mil (0.508mm) via",
         trace_mm=0.1524,
         clearance_mm=0.1524,
-        via_drill_mm=0.30,
-        via_restring_mm=0.15,
-        via_max_restring_mm=0.30,
+        via_drill_mm=0.254,
+        via_restring_mm=0.127,
+        via_max_restring_mm=0.508,
+        smd_smd_clearance_mm=0.1524,
+        copper_dimension_mm=0.381,
+        drill_clearance_mm=0.1524,
     ),
     FabTier(
         name="mid-5mil",
-        label="5 mil (0.127mm) trace/space, 0.25mm drill / 0.50mm via",
+        label="OSHPark 4-layer class: 5 mil (0.127mm) trace/space, 10 mil (0.254mm) drill / 18 mil (0.457mm) via",
         trace_mm=0.1270,
         clearance_mm=0.1270,
-        via_drill_mm=0.25,
-        via_restring_mm=0.125,
-        via_max_restring_mm=0.25,
+        via_drill_mm=0.254,
+        via_restring_mm=0.1016,
+        via_max_restring_mm=0.508,
+        smd_smd_clearance_mm=0.1270,
+        copper_dimension_mm=0.381,
+        drill_clearance_mm=0.1524,
     ),
     FabTier(
         name="advanced-4mil",
@@ -122,27 +130,45 @@ class DruRecommendation:
     notes: list[str] = field(default_factory=list)
 
 
+def _smd_extents_xy(smd: Smd) -> tuple[float, float]:
+    """Return effective ``(extent_x, extent_y)`` of an SMD pad in package coordinates.
+
+    EAGLE stores ``dx`` and ``dy`` in the pad's local unrotated frame, so pads
+    rotated by ``R90`` or ``R270`` (common on SSOP/TSSOP/QFP footprints) swap
+    their X and Y extents.
+    """
+    angle_rad = math.radians(parse_rotation(smd.rot).angle_deg)
+    c = abs(math.cos(angle_rad))
+    s = abs(math.sin(angle_rad))
+    return (smd.dx_mm * c + smd.dy_mm * s, smd.dx_mm * s + smd.dy_mm * c)
+
+
 def _analyze_package(lib_name: str, pkg: Package) -> PackageGeometry | None:
     """Compute minimum SMD center-to-center pitch, inter-pad gap, and BGA metrics."""
     smds = pkg.smds
     if len(smds) < 2:
         return None
 
+    extents = [_smd_extents_xy(s) for s in smds]
     min_pitch = float("inf")
     limiting_pad_width = 0.0
 
     for i, a in enumerate(smds):
-        for b in smds[i + 1 :]:
+        ax, ay = extents[i]
+        for j in range(i + 1, len(smds)):
+            b = smds[j]
+            bx, by = extents[j]
             dx = abs(a.x_mm - b.x_mm)
             dy = abs(a.y_mm - b.y_mm)
             dist = math.hypot(dx, dy)
             if 1e-4 < dist < min_pitch:
                 min_pitch = dist
-                # Estimate pad extent along the axis connecting the two pads.
+                # Estimate pad extent along the axis connecting the two pads
+                # using rotation-adjusted extents.
                 if dx >= dy:
-                    limiting_pad_width = max(a.dx_mm, b.dx_mm)
+                    limiting_pad_width = max(ax, bx)
                 else:
-                    limiting_pad_width = max(a.dy_mm, b.dy_mm)
+                    limiting_pad_width = max(ay, by)
 
     if not math.isfinite(min_pitch):
         return None
@@ -237,27 +263,60 @@ def analyze_board_for_dru(board: Board) -> DruRecommendation:
     geoms.sort(key=lambda g: g.pad_gap_mm)
     fine_pkgs = [g for g in geoms if g.min_pitch_mm < 1.3]
     bga_geoms = [g for g in geoms if g.is_bga]
+    non_bga_geoms = [g for g in geoms if not g.is_bga]
 
-    min_pad_gap = geoms[0].pad_gap_mm if geoms else None
-    limiting_pkg = geoms[0].package if geoms else None
+    # Ignore zero-gap pad overlap artifacts (e.g. split thermal pads) when
+    # selecting fab tier, while still reporting them in notes.
+    positive_geoms = [g for g in geoms if g.pad_gap_mm > 1e-4]
+    zero_gap_pkgs = [g.package for g in geoms if g.pad_gap_mm <= 1e-4]
+
+    min_pad_gap = positive_geoms[0].pad_gap_mm if positive_geoms else None
+    limiting_pkg = positive_geoms[0].package if positive_geoms else None
+
+    bga_min_pad_gap = (
+        min(g.pad_gap_mm for g in bga_geoms if g.pad_gap_mm > 1e-4)
+        if any(g.pad_gap_mm > 1e-4 for g in bga_geoms)
+        else None
+    )
+    non_bga_min_pad_gap = (
+        min(g.pad_gap_mm for g in non_bga_geoms if g.pad_gap_mm > 1e-4)
+        if any(g.pad_gap_mm > 1e-4 for g in non_bga_geoms)
+        else None
+    )
+    non_bga_min_pitch = (
+        min(g.min_pitch_mm for g in non_bga_geoms if g.pad_gap_mm > 1e-4)
+        if any(g.pad_gap_mm > 1e-4 for g in non_bga_geoms)
+        else None
+    )
     min_bga_diag = (
         min(g.diagonal_gap_mm for g in bga_geoms if g.diagonal_gap_mm is not None)
         if bga_geoms
         else None
     )
 
-    # Select the widest tier that satisfies both inter-pad trace+2*clr and BGA diagonal via+2*clr.
+    # Select the widest tier that satisfies:
+    # - For 2D BGA grids: escape trace + 2*clearance <= pad_gap AND dogbone via + 2*clearance <= diag_gap.
+    # - For perimeter SMD packages (SSOP/TSSOP/QFP): inter-pad clearance <= pad_gap AND
+    #   parallel fanout trace pitch (trace + clearance) <= min_pitch.
     chosen = FAB_TIERS[-1]
     for tier in FAB_TIERS:
-        trace_ok = (
-            min_pad_gap is None
-            or (tier.trace_mm + 2.0 * tier.clearance_mm) <= min_pad_gap + 1e-4
+        bga_trace_ok = (
+            bga_min_pad_gap is None
+            or (tier.trace_mm + 2.0 * tier.clearance_mm) <= bga_min_pad_gap + 1e-4
         )
-        via_ok = (
+        bga_via_ok = (
             min_bga_diag is None
             or (tier.via_diameter_mm + 2.0 * tier.clearance_mm) <= min_bga_diag + 1e-4
         )
-        if trace_ok and via_ok:
+        smd_gap_ok = (
+            non_bga_min_pad_gap is None
+            or tier.clearance_mm <= non_bga_min_pad_gap + 1e-4
+        )
+        smd_pitch_ok = (
+            non_bga_min_pitch is None
+            or (tier.trace_mm + tier.clearance_mm) <= non_bga_min_pitch + 1e-4
+        )
+        if bga_trace_ok and bga_via_ok and smd_gap_ok and smd_pitch_ok:
             chosen = tier
             break
 
@@ -267,6 +326,11 @@ def analyze_board_for_dru(board: Board) -> DruRecommendation:
     )
 
     notes: list[str] = []
+    if zero_gap_pkgs:
+        notes.append(
+            f"Ignored zero-gap overlapping SMD pad artifact(s) in package(s): "
+            f"{', '.join(zero_gap_pkgs)}."
+        )
     if bga_geoms:
         bga_names = ", ".join(g.package for g in bga_geoms)
         if not chosen.requires_microvia and dogbone_fits:

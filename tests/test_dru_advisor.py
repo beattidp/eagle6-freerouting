@@ -109,3 +109,42 @@ def test_suggest_dru_on_real_6mb_board_if_present() -> None:
     assert rec.tier.name == "advanced-4mil"
     assert rec.dogbone_fits is True
     assert "TFBGA48-0.75-9X11MM" in rec.bga_packages
+
+
+def test_suggest_dru_rotated_ssop16_selects_standard_6mil(tmp_path: Path) -> None:
+    """Regression test: R90-rotated SSOP-16 pads must swap dx/dy so pad gap is 0.33mm, not 0.0mm."""
+    ssop_xml = BGA_075_BRD_XML.replace(
+        """        <package name="BGA16_075">
+          <smd name="A1" x="0.00" y="0.00" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="A2" x="0.75" y="0.00" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="A3" x="1.50" y="0.00" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="A4" x="2.25" y="0.00" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="B1" x="0.00" y="0.75" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="B2" x="0.75" y="0.75" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="B3" x="1.50" y="0.75" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="B4" x="2.25" y="0.75" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="C1" x="0.00" y="1.50" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="C2" x="0.75" y="1.50" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="C3" x="1.50" y="1.50" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="C4" x="2.25" y="1.50" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="D1" x="0.00" y="2.25" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="D2" x="0.75" y="2.25" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="D3" x="1.50" y="2.25" dx="0.45" dy="0.45" layer="1"/>
+          <smd name="D4" x="2.25" y="2.25" dx="0.45" dy="0.45" layer="1"/>
+        </package>""",
+        """        <package name="SSOP-16">
+          <smd name="1" x="-2.2225" y="-2.8702" dx="1.016" dy="0.3048" layer="1" rot="R90"/>
+          <smd name="2" x="-1.5875" y="-2.8702" dx="1.016" dy="0.3048" layer="1" rot="R90"/>
+          <smd name="3" x="-0.9525" y="-2.8702" dx="1.016" dy="0.3048" layer="1" rot="R90"/>
+          <smd name="4" x="-0.3175" y="-2.8702" dx="1.016" dy="0.3048" layer="1" rot="R90"/>
+        </package>""",
+    ).replace('package="BGA16_075"', 'package="SSOP-16"').replace("(1+2*3+16)", "(1*16)")
+    brd_file = tmp_path / "ssop16.brd"
+    brd_file.write_text(ssop_xml, encoding="utf-8")
+
+    rec = analyze_board_for_dru(parse_board(brd_file))
+    assert rec.tier.name == "standard-6mil"
+    assert rec.tier.trace_mm == pytest.approx(0.1524)
+    assert rec.tier.via_drill_mm == pytest.approx(0.254)
+    assert rec.min_pad_gap_mm == pytest.approx(0.635 - 0.3048, abs=1e-4)
+    assert rec.limiting_package == "SSOP-16"
