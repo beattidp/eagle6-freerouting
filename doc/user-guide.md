@@ -95,11 +95,13 @@ Because the script runs through EAGLE's command interpreter, the entire routing 
 ## 3. Standalone Subcommands
 
 ### `suggest-dru`
-Analyze a board's finest-pitch SMD/BGA packages and emit a strictly CadSoft EAGLE v6.6.0-compliant `.dru` (no `#` comment lines; uses `description[en]` inline HTML):
+Analyze a board's finest-pitch SMD/BGA packages (accounting for rotated `R90`/`R270` SMD pad extents, zero-gap thermal-pad artifacts, and distinguishing 2D BGA escape vs. perimeter SMD fanout) and emit a strictly CadSoft EAGLE v6.6.0-compliant `.dru` (no `#` comment lines; uses `description[en]` inline HTML):
 ```bash
 eagle6-freerouting suggest-dru board.brd [--save-to-library bga-075mm-4mil] [--json]
 ```
-Outputs to `<board_dir>/freerouting/<stem>_suggested.dru` by default (and optionally copies to `~/eagle6/dru/<name>.dru` via `--save-to-library`).
+Standard tiers follow OSHPark-class minimums (`standard-6mil`: `6 mil` / `0.1524 mm` trace & space, `10 mil` / `0.254 mm` drill, `20 mil` / `0.508 mm` via, `15 mil` edge clearance; `mid-5mil`: `5 mil` trace/space, `10 mil` drill, `18 mil` via), stepping down to `advanced-4mil`, `hdi-3.5mil`, or `microvia-3mil` only when fine-pitch BGA/SMD geometry requires it. Outputs to `<board_dir>/freerouting/<stem>_suggested.dru` by default (and optionally copies to `~/eagle6/dru/<name>.dru` via `--save-to-library`).
+
+> **Multi-Candidate Batch Tip:** When routing multiple placement candidates (e.g., via `eagle6-workflow`), pass a separate `-o <dir>/candXX/candXX_routed.scr` subdirectory per candidate so intermediate `<stem>.dsn`, `<stem>.ses`, and `<stem>_report.json` files do not overwrite each other.
 
 ### `export-dsn`
 Export a Specctra `.dsn` file for manual inspection or interactive routing in the FreeRouting GUI:

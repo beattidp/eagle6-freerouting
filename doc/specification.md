@@ -101,7 +101,7 @@ ulp/
   - `SET WIRE_BEND 2;`
   - Optional `RIPUP;` (only when `--ripup-all` is set)
   - Drill-grouped `CHANGE DRILL <mm>;` + `VIA '<sig>' <diam> round <extent> (<x> <y>);`
-  - Layer-grouped `LAYER <n>;` + `WIRE '<sig>' <width> (<x1> <y1>) (<x2> <y2>) ...;`
+  - Layer- and width-grouped `LAYER <n>;` + `CHANGE WIDTH <mm>;` + `WIRE '<sig>' (<x1> <y1>) (<x2> <y2>) ...;` (omits redundant per-wire width tokens)
   - `RATSNEST;`
 
 ---
